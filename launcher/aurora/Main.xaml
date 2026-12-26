@@ -1,0 +1,213 @@
+<Window xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+ Title="Larp-Aurora" Width="960" Height="610" WindowStartupLocation="CenterScreen" WindowStyle="None" ResizeMode="CanMinimize" Background="#0B121C" Foreground="White" FontFamily="Microsoft YaHei UI" FontSize="14" AllowDrop="True" TextOptions.TextFormattingMode="Ideal">
+ <Window.Resources>
+  <Style TargetType="Button">
+   <Setter Property="Cursor" Value="Hand"/><Setter Property="Foreground" Value="#EFF6FF"/><Setter Property="Background" Value="#132335"/>
+   <Setter Property="Padding" Value="14,8"/><Setter Property="BorderBrush" Value="#263749"/><Setter Property="BorderThickness" Value="1"/>
+   <Setter Property="Template"><Setter.Value><ControlTemplate TargetType="Button">
+    <Border Name="Surface" CornerRadius="9" Padding="{TemplateBinding Padding}" BorderThickness="{TemplateBinding BorderThickness}" BorderBrush="{TemplateBinding BorderBrush}" Background="{TemplateBinding Background}">
+     <Grid><ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center" RecognizesAccessKey="True"/></Grid>
+    </Border>
+    <ControlTemplate.Triggers>
+     <Trigger Property="IsMouseOver" Value="True"><Setter TargetName="Surface" Property="BorderBrush" Value="#74F5D4"/><Setter TargetName="Surface" Property="Opacity" Value=".88"/></Trigger>
+     <Trigger Property="IsKeyboardFocused" Value="True"><Setter TargetName="Surface" Property="BorderBrush" Value="White"/></Trigger>
+     <Trigger Property="IsPressed" Value="True"><Setter TargetName="Surface" Property="Opacity" Value=".69"/></Trigger>
+     <Trigger Property="IsEnabled" Value="False"><Setter TargetName="Surface" Property="Opacity" Value=".46"/></Trigger>
+    </ControlTemplate.Triggers>
+   </ControlTemplate></Setter.Value></Setter>
+  </Style>
+  <Style x:Key="Nav" TargetType="Button" BasedOn="{StaticResource {x:Type Button}}">
+   <Setter Property="Background" Value="Transparent"/><Setter Property="BorderBrush" Value="Transparent"/><Setter Property="Padding" Value="11,6"/>
+  </Style>
+  <Style TargetType="RadioButton">
+   <Setter Property="Cursor" Value="Hand"/><Setter Property="Foreground" Value="#A7BACD"/>
+   <Setter Property="Template"><Setter.Value><ControlTemplate TargetType="RadioButton">
+    <Border Name="Surface" CornerRadius="7" BorderThickness="1" BorderBrush="Transparent" Background="Transparent">
+     <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center"/>
+    </Border>
+    <ControlTemplate.Triggers>
+     <Trigger Property="IsChecked" Value="True"><Setter TargetName="Surface" Property="Background" Value="#18403F"/><Setter Property="Foreground" Value="#78F6D6"/><Setter TargetName="Surface" Property="BorderBrush" Value="#337369"/></Trigger>
+     <Trigger Property="IsMouseOver" Value="True"><Setter Property="Foreground" Value="White"/></Trigger>
+     <Trigger Property="IsKeyboardFocused" Value="True"><Setter TargetName="Surface" Property="BorderBrush" Value="White"/></Trigger>
+    </ControlTemplate.Triggers>
+   </ControlTemplate></Setter.Value></Setter>
+  </Style>
+  <Style TargetType="ComboBoxItem">
+   <Setter Property="Foreground" Value="#E7F5FF"/><Setter Property="Padding" Value="14,8"/>
+   <Setter Property="Template"><Setter.Value><ControlTemplate TargetType="ComboBoxItem">
+    <Border Name="Row" CornerRadius="5" Padding="{TemplateBinding Padding}" Background="Transparent"><ContentPresenter/></Border>
+    <ControlTemplate.Triggers>
+     <Trigger Property="IsEnabled" Value="False"><Setter TargetName="Row" Property="Opacity" Value="0.42"/></Trigger>
+     <Trigger Property="IsSelected" Value="True"><Setter TargetName="Row" Property="Background" Value="#20605C"/></Trigger>
+     <Trigger Property="IsHighlighted" Value="True"><Setter TargetName="Row" Property="Background" Value="#284A61"/></Trigger>
+    </ControlTemplate.Triggers>
+   </ControlTemplate></Setter.Value></Setter>
+  </Style>
+  <Style TargetType="ComboBox">
+   <Setter Property="Height" Value="42"/><Setter Property="Foreground" Value="#F3FAFF"/>
+   <Setter Property="Template"><Setter.Value><ControlTemplate TargetType="ComboBox">
+    <Grid>
+     <ToggleButton Name="Face" Focusable="False" Cursor="Hand" IsChecked="{Binding IsDropDownOpen,Mode=TwoWay,RelativeSource={RelativeSource TemplatedParent}}">
+      <ToggleButton.Template><ControlTemplate TargetType="ToggleButton">
+       <Border Name="Edge" BorderThickness="1" Background="#132638" BorderBrush="#345165" CornerRadius="8">
+        <Path Data="M0 0 L5 5 L10 0" Stroke="#72ECD3" StrokeThickness="1.6" Margin="0,0,16,0" VerticalAlignment="Center" HorizontalAlignment="Right"/>
+       </Border>
+       <ControlTemplate.Triggers><Trigger Property="IsMouseOver" Value="True"><Setter TargetName="Edge" Property="BorderBrush" Value="#62F4D0"/></Trigger></ControlTemplate.Triggers>
+      </ControlTemplate></ToggleButton.Template>
+     </ToggleButton>
+     <ContentPresenter Margin="14,0,32,0" VerticalAlignment="Center" Content="{TemplateBinding SelectionBoxItem}" IsHitTestVisible="False"/>
+     <Border Name="Focus" IsHitTestVisible="False" CornerRadius="8" BorderThickness="1"/>
+     <Popup Name="PART_Popup" Placement="Bottom" AllowsTransparency="True" Focusable="False" IsOpen="{TemplateBinding IsDropDownOpen}">
+      <Border MinWidth="{Binding ActualWidth,ElementName=Face}" MaxHeight="235" Background="#102336" BorderBrush="#426278" BorderThickness="1" CornerRadius="8" Padding="5">
+       <ScrollViewer VerticalScrollBarVisibility="Auto"><ItemsPresenter/></ScrollViewer>
+      </Border>
+     </Popup>
+    </Grid>
+    <ControlTemplate.Triggers>
+     <Trigger Property="IsKeyboardFocusWithin" Value="True"><Setter TargetName="Focus" Property="BorderBrush" Value="#65F8D0"/></Trigger>
+     <Trigger Property="IsEnabled" Value="False"><Setter Property="Opacity" Value="0.5"/></Trigger>
+    </ControlTemplate.Triggers>
+   </ControlTemplate></Setter.Value></Setter>
+  </Style>
+ </Window.Resources>
+ <Viewbox Stretch="Uniform"><Grid Width="960" Height="610" ClipToBounds="True" Background="#0B121C">
+  <Grid Name="Main">
+  <Image Name="Scene" VerticalAlignment="Top" Width="960" Height="372" Stretch="Fill"/>
+  <Grid Height="70" VerticalAlignment="Top" Background="Transparent" Name="Titlebar">
+   <StackPanel Orientation="Horizontal" HorizontalAlignment="Left" Margin="38,0,0,0" VerticalAlignment="Center">
+    <Path Fill="#6AF6CB" Data="M0,26 L13,1 L20,1 L7,26 Z M17,12 L21,5 L32,26 L24,26 L21,20 L12,20 Z" />
+    <TextBlock Margin="12,0,0,0" VerticalAlignment="Center" FontFamily="Segoe UI" FontSize="17" FontWeight="Bold">Larp-Aurora</TextBlock>
+    <TextBlock Margin="10,2,0,0" VerticalAlignment="Center" FontFamily="Segoe UI" FontSize="13" Foreground="#9BCACA">by Aiyou</TextBlock>
+    <TextBlock Margin="11,1,10,0" Foreground="#778AA0" VerticalAlignment="Center">/</TextBlock>
+    <TextBlock VerticalAlignment="Center" FontSize="13" Foreground="#BCD0DB">启动器</TextBlock>
+   </StackPanel>
+   <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" Margin="0,0,20,0" VerticalAlignment="Center">
+    <Button Name="Settings" Style="{StaticResource Nav}" Foreground="#8CFFDB" Background="#73183C40"><StackPanel Orientation="Horizontal"><TextBlock FontFamily="Segoe MDL2 Assets" Margin="0,3,8,0">&#xE713;</TextBlock><TextBlock>启动设置</TextBlock></StackPanel></Button>
+    <Button Name="Keys" Style="{StaticResource Nav}"><StackPanel Orientation="Horizontal"><TextBlock FontFamily="Segoe MDL2 Assets" Margin="0,3,8,0">&#xE765;</TextBlock><TextBlock>按键指南</TextBlock></StackPanel></Button>
+    <Button Name="Logs" Style="{StaticResource Nav}" ToolTip="打开日志目录"><StackPanel Orientation="Horizontal"><TextBlock FontFamily="Segoe MDL2 Assets" Margin="0,3,7,0">&#xE8A5;</TextBlock><TextBlock>日志</TextBlock></StackPanel></Button>
+    <Rectangle Width="1" Fill="#52778A" Height="16" Margin="9,0,12,0"/>
+    <Button Name="Mini" Style="{StaticResource Nav}" FontFamily="Segoe MDL2 Assets" FontSize="13" ToolTip="最小化">&#xE921;</Button>
+    <Button Name="Quit" Style="{StaticResource Nav}" FontFamily="Segoe MDL2 Assets" FontSize="13" ToolTip="关闭">&#xE8BB;</Button>
+   </StackPanel>
+  </Grid>
+  <StackPanel Margin="47,115,0,0" HorizontalAlignment="Left" VerticalAlignment="Top">
+   <TextBlock FontSize="13" Foreground="#7DECCD" FontWeight="SemiBold" FontFamily="Segoe UI">W I N D O W S     /     D I R E C T X   1 2</TextBlock>
+   <TextBlock FontFamily="Segoe UI" FontSize="85" FontWeight="Bold" Margin="-4,-16,0,0">Aurora</TextBlock>
+   <StackPanel Orientation="Horizontal" Margin="2,7,0,0">
+    <Ellipse Name="Dot" Width="7" Height="7" Fill="#6EF5CC" Margin="0,0,10,0"/>
+    <TextBlock Name="Engine" FontSize="14" Foreground="#D2E6F0">引擎就绪</TextBlock>
+   </StackPanel>
+   <TextBlock Name="GfxSummary" FontSize="14" Foreground="#8FF0D8" Margin="2,8,0,0" FontWeight="SemiBold"/>
+  </StackPanel>
+  <Grid Margin="46,340,46,32">
+   <Grid.RowDefinitions><RowDefinition Height="34"/><RowDefinition Height="64"/><RowDefinition Height="38"/><RowDefinition Height="1"/><RowDefinition Height="*"/></Grid.RowDefinitions>
+   <TextBlock FontSize="16" FontWeight="DemiBold">游戏位置</TextBlock>
+   <TextBlock Name="Saved" Foreground="#93ADBE" FontSize="13" HorizontalAlignment="Right">选择后自动保存</TextBlock>
+   <Border Grid.Row="1" Background="#111E2C" BorderBrush="#2C4053" BorderThickness="1" CornerRadius="12">
+    <Grid Margin="18,0,10,0">
+     <Grid.ColumnDefinitions><ColumnDefinition Width="34"/><ColumnDefinition/><ColumnDefinition Width="126"/></Grid.ColumnDefinitions>
+     <Path Stroke="#77EFD4" StrokeThickness="1.7" StrokeLineJoin="Round" VerticalAlignment="Center" Data="M1 17 V2 H9 L12 5 H22 V17 Z M1 7 H22"/>
+     <TextBlock Grid.Column="1" Name="Game" TextTrimming="CharacterEllipsis" VerticalAlignment="Center" Margin="6,0,12,0" FontSize="15" Foreground="#B5C9D8">选择游戏主程序，或将游戏目录拖到这里</TextBlock>
+     <Button Grid.Column="2" Name="Browse" Height="44" FontWeight="SemiBold" Background="#213548" BorderBrush="#32495A">浏览文件</Button>
+    </Grid>
+   </Border>
+   <TextBlock Grid.Row="2" Name="Hint" Foreground="#93ADBE" FontSize="13" Margin="1,9,0,0" TextTrimming="CharacterEllipsis">支持 .exe 和 MicrosoftGame.config</TextBlock>
+   <Rectangle Grid.Row="3" Fill="#1D3040" VerticalAlignment="Stretch"/>
+   <Grid Grid.Row="4" Margin="0,16,0,0">
+    <StackPanel VerticalAlignment="Center" HorizontalAlignment="Left">
+     <TextBlock Margin="0,0,0,8" FontSize="13" Foreground="#ACBFCE">Xbox 模拟机型</TextBlock>
+     <Border CornerRadius="9" Background="#121F2D" Padding="3">
+      <StackPanel Orientation="Horizontal"><RadioButton Name="SeriesX" GroupName="Console" Width="110" Height="35" IsChecked="True" Content="Series X"/><RadioButton Name="SeriesS" GroupName="Console" Width="110" Height="35" Content="Series S"/></StackPanel>
+     </Border>
+    </StackPanel>
+    <StackPanel VerticalAlignment="Center" Margin="263,0,255,0">
+     <TextBlock Name="State" FontSize="14" TextTrimming="CharacterEllipsis" Foreground="#E5F3FC">等待选择游戏</TextBlock>
+     <TextBlock Name="Detail" Margin="0,5,0,0" FontSize="12" TextTrimming="CharacterEllipsis" Foreground="#8BA7B9">首次启动会建立着色器缓存</TextBlock>
+     <Border Name="Track" Height="4" CornerRadius="2" Margin="0,10,0,0" Background="#284050" Visibility="Collapsed">
+      <Border Name="Meter" Width="0" HorizontalAlignment="Left" CornerRadius="2" Background="#64F1CC"/>
+     </Border>
+    </StackPanel>
+    <Button Name="Launch" HorizontalAlignment="Right" VerticalAlignment="Center" Width="229" Height="65" BorderBrush="#76F1D4" Foreground="#052C2C" FontWeight="Bold" FontSize="18">
+     <Button.Background><LinearGradientBrush StartPoint="0,0" EndPoint="1,1"><GradientStop Offset="0" Color="#91F8CD"/><GradientStop Offset="1" Color="#50E4D9"/></LinearGradientBrush></Button.Background>
+     <StackPanel Orientation="Horizontal"><Path Fill="#063839" Data="M0,0 L15,9 L0,18 Z" VerticalAlignment="Center" Margin="0,0,14,0"/><TextBlock Name="Action">选择游戏</TextBlock></StackPanel>
+    </Button>
+   </Grid>
+  </Grid>
+  <Grid Name="Guide" Visibility="Collapsed" Background="#CA030913">
+   <Border Margin="56,48" Background="#101E2D" BorderBrush="#365263" BorderThickness="1" CornerRadius="18" Padding="32,24">
+    <Grid>
+     <StackPanel><TextBlock FontSize="25" FontWeight="Bold">按键指南</TextBlock><TextBlock Margin="0,8,0,0" Foreground="#9BB7C9">经典 PC 预设   /   驾驶与飞行需识别 1.0.2.1 版本及驾驶席。小键盘请开启 Num Lock。</TextBlock></StackPanel>
+     <Button Name="Back" HorizontalAlignment="Right" VerticalAlignment="Top" Content="返回   Esc"/>
+     <UniformGrid Rows="1" Columns="3" Margin="0,84,0,38" Name="Columns"/>
+     <TextBlock VerticalAlignment="Bottom" Foreground="#ABC7D4" FontSize="13">左 Alt 同方向键右    ·    驾驶按住 Q 用滚轮翻页，松开恢复    ·    V 视角    ·    M 地图    ·    F10 设置    ·    F9 性能</TextBlock>
+    </Grid>
+   </Border>
+  </Grid>
+  </Grid>
+  <Grid Name="Options" Visibility="Collapsed" Background="#AC030912">
+   <Border Margin="44,27" CornerRadius="18" BorderThickness="1" BorderBrush="#38566A" Padding="34,24">
+    <Border.Background><LinearGradientBrush StartPoint="0,0" EndPoint="1,1"><GradientStop Offset="0" Color="#10333E"/><GradientStop Offset=".35" Color="#101F30"/><GradientStop Offset="1" Color="#121A2D"/></LinearGradientBrush></Border.Background>
+    <Grid>
+     <StackPanel Orientation="Horizontal" VerticalAlignment="Top" Height="45">
+      <Path Fill="#6AF6CB" Margin="0,2,15,0" Data="M0,26 L13,1 L20,1 L7,26 Z M17,12 L21,5 L32,26 L24,26 L21,20 L12,20 Z"/>
+      <TextBlock VerticalAlignment="Center" FontSize="25" FontWeight="Bold">启动设置</TextBlock>
+     </StackPanel>
+     <TextBlock Margin="0,51,0,0" VerticalAlignment="Top" FontSize="13" Foreground="#B6CEDB">PS5 Pro 是画质预设。模拟机型使用 Xbox Series X 或 S。</TextBlock>
+     <Border Height="1" Background="#294153" VerticalAlignment="Top" Margin="0,88,0,0"/>
+     <UniformGrid Columns="3" Rows="1" Margin="0,102,-22,64">
+      <StackPanel Margin="0,0,22,0"><TextBlock FontSize="15" FontWeight="Bold" Foreground="#77F0CE">01    界面与显示</TextBlock>
+       <TextBlock Margin="0,10,0,5" FontSize="13" Foreground="#BCCEDD">界面语言  /  Language</TextBlock><ComboBox Name="Language"/>
+       <TextBlock Margin="0,10,0,5" FontSize="13" Foreground="#BCCEDD">输出分辨率</TextBlock><ComboBox Name="Resolution"/>
+       <TextBlock Margin="0,10,0,5" FontSize="13" Foreground="#BCCEDD">窗口模式</TextBlock><ComboBox Name="WindowMode"/>
+       <TextBlock Margin="0,10,0,5" FontSize="13" Foreground="#BCCEDD">垂直同步</TextBlock><ComboBox Name="Sync"/>
+      </StackPanel>
+      <StackPanel Margin="0,0,22,0"><TextBlock FontSize="15" FontWeight="Bold" Foreground="#77F0CE">02    画质与特效</TextBlock>
+       <TextBlock Margin="0,10,0,5" FontSize="13" Foreground="#BCCEDD">画质预设</TextBlock><ComboBox Name="Profile"/>
+       <TextBlock Margin="0,10,0,5" FontSize="13" Foreground="#BCCEDD">超分辨率</TextBlock><ComboBox Name="Upscaler"/>
+       <TextBlock Margin="0,10,0,5" FontSize="13" Foreground="#BCCEDD">超分画质</TextBlock><ComboBox Name="Quality"/>
+       <TextBlock Margin="0,10,0,5" FontSize="13" Foreground="#BCCEDD">动态模糊</TextBlock><ComboBox Name="Blur"/>
+      </StackPanel>
+      <StackPanel Margin="0,0,22,0"><TextBlock FontSize="15" FontWeight="Bold" Foreground="#77F0CE">03    帧率与渲染</TextBlock>
+       <TextBlock Margin="0,10,0,5" FontSize="13" Foreground="#BCCEDD">帧生成引擎</TextBlock><ComboBox Name="Frames"/>
+       <TextBlock Margin="0,10,0,5" FontSize="13" Foreground="#BCCEDD">帧生成倍数</TextBlock><ComboBox Name="Multiplier"/>
+       <TextBlock Margin="0,10,0,5" FontSize="13" Foreground="#BCCEDD">帧率上限</TextBlock><ComboBox Name="Cap"/>
+       <TextBlock Margin="0,10,0,5" FontSize="13" Foreground="#BCCEDD">景深</TextBlock><ComboBox Name="Dof"/>
+      </StackPanel>
+     </UniformGrid>
+     <Grid VerticalAlignment="Bottom" Height="48">
+      <TextBlock Name="Advice" Foreground="#A6BDD0" FontSize="12" Width="510" HorizontalAlignment="Left" VerticalAlignment="Center" TextWrapping="Wrap"/>
+      <Button Name="CancelOptions" Width="100" HorizontalAlignment="Right" Margin="0,0,154,0" Content="取消"/>
+      <Button Name="SaveOptions" Width="142" Background="#72F1CE" HorizontalAlignment="Right" Foreground="#09282A" Content="保存设置" FontWeight="Bold"/>
+     </Grid>
+    </Grid>
+   </Border>
+  </Grid>
+
+  <Grid Name="Setup" Visibility="Collapsed" Background="#AC030712">
+   <Border Width="620" Height="394" CornerRadius="18" BorderBrush="#385261" BorderThickness="1" Background="#112030" Padding="34,26">
+    <StackPanel>
+     <TextBlock FontSize="12" FontFamily="Segoe UI" FontWeight="Bold" Foreground="#74F3C9">A U R O R A    /    S E T U P</TextBlock>
+     <TextBlock Name="SetupTitle" Margin="0,9,0,10" FontWeight="Bold" FontSize="25">准备运行组件</TextBlock>
+     <TextBlock Name="SetupInfo" FontSize="14" Foreground="#BDCEDA" Height="46" TextWrapping="Wrap" LineHeight="22"/>
+     <TextBlock Foreground="#ABBFCA" FontSize="13" Margin="0,8,0,10">SHA-256    /    PORTABLE</TextBlock>
+     <Border CornerRadius="10" Background="#0A1621" Padding="14,12" Height="90">
+      <StackPanel>
+       <TextBlock Name="Part" FontSize="14" Foreground="#E0EFF8" TextTrimming="CharacterEllipsis"/>
+       <Border Height="5" Background="#253D50" CornerRadius="3" Margin="0,9,0,7">
+        <Border Name="PartBar" Width="0" HorizontalAlignment="Left" CornerRadius="3" Background="#68F6CC"/>
+       </Border>
+       <TextBlock Name="PartNote" Foreground="#95B5C8" TextTrimming="CharacterEllipsis" FontSize="12"/>
+      </StackPanel>
+     </Border>
+     <TextBlock Margin="0,9,0,20" FontSize="12" Foreground="#9CB4C5">组件保存在 bin 目录，XeSS 和 DLSS 按所选功能下载。</TextBlock>
+     <Grid Height="47">
+      <Button Name="Later" HorizontalAlignment="Left" Width="96" Content="稍后"/>
+      <Button Name="Import" HorizontalAlignment="Right" Margin="0,0,200,0" Width="140" Content="查看来源"/>
+      <Button Name="Get" FontWeight="Bold" Foreground="#042B2A" Background="#78F3CE" HorizontalAlignment="Right" Width="186" Content="下载并安装"/>
+     </Grid>
+    </StackPanel>
+   </Border>
+  </Grid>
+  <Border BorderBrush="#364758" BorderThickness="1" IsHitTestVisible="False"/>
+ </Grid></Viewbox>
+</Window>

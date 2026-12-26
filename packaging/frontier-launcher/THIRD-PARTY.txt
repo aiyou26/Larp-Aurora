@@ -1,0 +1,55 @@
+Larp-Aurora for Windows x64
+
+The launcher and engine are distributed under GPL-3.0-or-later. See LICENSE and
+CREDITS.md. The Win64 Full package also contains these original runtime files,
+subject to the terms of their respective publishers. Lite omits the DLLs.
+SHA256SUMS.txt identifies the files included with each binary package.
+
+bin/D3D12/D3D12Core.dll
+    Microsoft DirectX 12 Agility SDK. See licenses/d3d/LICENSE.txt and
+    licenses/d3d/LICENSE-CODE.txt, https://www.nuget.org/packages/Microsoft.Direct3D.D3D12
+
+bin/msvcp140.dll, bin/vcruntime140.dll, bin/vcruntime140_1.dll
+    Microsoft Visual C++ Redistributable (distributable code)
+    https://visualstudio.microsoft.com/license-terms/
+
+bin/fsr/amd_fidelityfx_loader_dx12.dll, amd_fidelityfx_upscaler_dx12.dll,
+amd_fidelityfx_framegeneration_dx12.dll
+    AMD FidelityFX SDK. Binary redistribution terms in licenses/AMD-FidelityFX.md
+    https://github.com/GPUOpen-LibrariesAndSDKs/FidelityFX-SDK/tree/7539ae8b6568ad29ed78a753404351daf3b5cca7
+
+bin/SDL3.dll
+    SDL 3, zlib license, licenses/sdl/LICENSE.txt
+    https://github.com/libsdl-org/SDL
+
+Optional components obtained separately under vendor terms
+    Intel XeSS and XeLL https://github.com/intel/xess/blob/main/LICENSE.txt
+    NVIDIA DLSS https://github.com/NVIDIA/DLSS
+    See launcher/aurora/runtime.txt and optional.txt for file origins and hashes.
+
+Source dependencies and build options
+    libdeflate 1.27, MIT, third-party/libdeflate-1.27/COPYING
+    Opus 1.5.2, BSD-3-Clause, third-party/opus-1.5.2/COPYING
+
+RenoDX (https://github.com/clshortfuse/renodx), MIT License, Copyright (c) 2023-2026 Carlos Lopez (clshortfuse) and
+RenoDX Contributors: the tone mapping methodology (RenoDRT) and grading conventions used by the HDR shaders.
+
+Permission is hereby granted, free of charge, to any person
+obtaining a copy of this software and associated documentation files
+(the "Software"), to deal in the Software without restriction,
+including without limitation the rights to use, copy, modify, merge,
+publish, distribute, sublicense, and/or sell copies of the Software,
+and to permit persons to whom the Software is furnished to do so,
+subject to the following conditions:
+
+The above copyright notice and this permission notice shall be
+included in all copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND,
+EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF
+MERCHANTABILITY, FITNESS FOR A PARTICULAR PURPOSE AND
+NONINFRINGEMENT. IN NO EVENT SHALL THE AUTHORS OR COPYRIGHT HOLDERS
+BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER LIABILITY, WHETHER IN AN
+ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR IN
+CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.
