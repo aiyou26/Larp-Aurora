@@ -90,6 +90,9 @@ internal static class Test {
             File.WriteAllText(sample,"test only");
             File.WriteAllText(manifest,"<Game xmlns='urn:test'><ExecutableList><Executable Name='Example Game.exe'/></ExecutableList></Game>");
             var first=new Aurora(model); Render(first.Window,"home");
+            string release="V"+typeof(Aurora).Assembly.GetName().Version.ToString(2);
+            Expect(first.Window.Title.EndsWith(release) &&
+                ((TextBlock)first.Window.FindName("ReleaseByline")).Text==release+"  ·  by Aiyou","release caption matches assembly");
             var setup=new Aurora(new Session(root));
             setup.ShowSetup();Render(setup.Window,"setup");
             first.Select(Path.GetDirectoryName(sub));
@@ -106,6 +109,39 @@ internal static class Test {
             foreach(string name in new[]{"loader","upscaler"})
                 File.WriteAllText(Path.Combine(root,@"bin\fsr\amd_fidelityfx_"+name+"_dx12.dll"),"test only");
             var plan=again.Prepare();
+            Expect(!again.Diagnostics && !again.RedOtter && plan.WorkingDirectory==again.Root,"V0.2 defaults");
+            // Use empty placeholder files in a separate fixture. Never start a process there.
+            var addon=new Session(Path.Combine(root,"addon"));
+            string home=Path.GetDirectoryName(addon.Engine);
+            Directory.CreateDirectory(Path.Combine(home,@"OptiScaler\plugins"));
+            Action<string> touch=p=>File.WriteAllText(Path.Combine(home,p),"fixture");
+            Func<ProcessStartInfo> probe=()=>{
+                var pi=new ProcessStartInfo(addon.Engine){WorkingDirectory=addon.Root,UseShellExecute=false};
+                pi.EnvironmentVariables.Remove("LARP_MFG_UNLOCKER_DLL");
+                pi.EnvironmentVariables["LARP_MFG_UNLOCKER"]="auto";
+                addon.ConfigureCompatibility(pi);return pi;
+            };
+            touch("winmm.dll");
+            addon.RedOtter=true;
+            Expect(probe().WorkingDirectory==addon.Root,"ordinary winmm not reclassified");
+            touch(@"OptiScaler\plugins\dlssnr-amd.asi");touch("OptiScaler.ini");
+            var proxy=probe();
+            Expect(proxy.WorkingDirectory==home && proxy.EnvironmentVariables["LARP_MFG_UNLOCKER"]=="0","WinMM route");
+            var explicitMfg=new ProcessStartInfo(addon.Engine){WorkingDirectory=addon.Root,UseShellExecute=false};
+            explicitMfg.EnvironmentVariables["LARP_MFG_UNLOCKER_DLL"]="custom.dll";
+            addon.ConfigureCompatibility(explicitMfg);
+            Expect(explicitMfg.WorkingDirectory==addon.Root && addon.CompatibilityStatus=="external MFG conflict","explicit MFG respected");
+            addon.RedOtter=false;
+            Expect(probe().WorkingDirectory==addon.Root,"opt-out");
+            addon.RedOtter=true;
+            touch("dxgi.dll");
+            Expect(probe().WorkingDirectory==addon.Root && addon.PluginRoute()=="mixed","ambiguous proxy pair");
+            File.Delete(Path.Combine(home,"winmm.dll"));
+            var dx=probe();
+            Expect(dx.WorkingDirectory==home && dx.EnvironmentVariables["LARP_MFG_UNLOCKER"]=="auto","DXGI route");
+            File.Delete(Path.Combine(home,@"OptiScaler\plugins\dlssnr-amd.asi"));
+            touch("dlssnr-amd.asi");
+            Expect(probe().WorkingDirectory==home && addon.PluginRoute()=="standalone","standalone route");
             foreach(string key in new[]{"LARP_CACHE_DIR","LARP_PIPELINE_CACHE_DIR","LARP_FSR_PATH","LARP_SDL_PATH","TEMP","TMP"}){
                 string expected=Path.Combine(root,"bin");
                 if(key=="LARP_FSR_PATH")expected=Path.Combine(expected,"fsr");
@@ -156,7 +192,10 @@ internal static class Test {
             Choose(panel,"Resolution","2560x1440");
             Choose(panel,"Profile","ps5_pro");
             Render(panel.Window,"options");
+            ((CheckBox)panel.Window.FindName("Diagnostics")).IsChecked=true;
+            ((CheckBox)panel.Window.FindName("RedOtter")).IsChecked=true;
             Choose(panel,"Language","en");
+            Expect(((TextBlock)panel.Window.FindName("PluginNote")).Text=="Plugin not detected","missing plugin feedback");
             Render(panel.Window,"options-en");
             Expect(I18n.T("02 画质与特效")=="02    Image quality","localized settings headings");
             Click(panel,"SaveOptions");
@@ -171,6 +210,8 @@ internal static class Test {
             Expect(read.Get("display","resolution","")=="2560x1440" && read.Get("meta","profile","")=="ps5_pro","resolution and profile round trip");
             Expect(File.ReadAllText(again.Config).Contains("# UI") && read.Get("overrides","LARP_TEST","")=="user" && read.Get("controls","preset","")=="custom","bindings, comments, overrides stay intact");
             File.Copy(again.Config,Path.Combine(AppDomain.CurrentDomain.BaseDirectory,"roundtrip.toml"),true);
+            var persisted=new Session(root);persisted.Restore();
+            Expect(persisted.RedOtter && persisted.Diagnostics && Path.GetDirectoryName(persisted.Prepare().EnvironmentVariables["LARP_FLIGHT_RECORDER"])==persisted.Logs,"diagnostics and compatibility saved");
             var other=new Aurora(new Session(root));
             Expect(((TextBlock)other.Window.FindName("Action")).Text=="Start game","English after restart");
             Click(other,"Keys");Render(other.Window,"keys-en");Click(other,"Back");
@@ -184,6 +225,8 @@ internal static class Test {
             var hant=new Aurora(new Session(root));
             Expect(((TextBlock)hant.Window.FindName("Action")).Text=="啟動遊戲","traditional after restart");
             Expect(new Session(root).Language()=="zh-TW","traditional language persisted");
+            Click(hant,"Keys");Render(hant.Window,"keys-hant");Click(hant,"Back");
+            Expect(I18n.T("Tab + 滚轮")=="Tab + 滾輪" && I18n.T("Q + 滚轮")=="Q + 滾輪","traditional wheel labels");
             Click(other,"Settings");Choose(other,"Language","zh-CN");Click(other,"SaveOptions");
             Expect(new Preferences(again.Config).Get("graphics","fg_multiplier","")=="off","frame generation disabled");
             Click(other,"Settings");Choose(other,"Language","en");Click(other,"CancelOptions");

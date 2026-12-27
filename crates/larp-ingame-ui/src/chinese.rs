@@ -885,6 +885,8 @@ pub fn translate(text: &str) -> &str {
 pub fn traditional(text: &str) -> &str {
     match translate(text) {
         "aurora.locale" => "zh-TW",
+        "滚轮上 / 下   ·   切换武器" => "滾輪上 / 下   ·   切換武器",
+        "滚轮上 / 下   ·   载具菜单翻页" => "滾輪上 / 下   ·   載具選單翻頁",
         "1% 低帧" => "1% 低幀",
         "100% 为游戏标准强度。" => "100% 為遊戲標準強度。",
         "16 倍各向异性过滤" => "16 倍各向異性過濾",

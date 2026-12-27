@@ -65,6 +65,9 @@ internal sealed partial class Aurora {
         session=model;
         using(var input=Assembly.GetExecutingAssembly().GetManifestResourceStream("Main.xaml"))
             Window=(Window)XamlReader.Load(input);
+        string release="V"+Assembly.GetExecutingAssembly().GetName().Version.ToString(2);
+        Window.Title+=" "+release;
+        Text("ReleaseByline").Text=release+"  ·  by Aiyou";
         Rect work=SystemParameters.WorkArea;
         double scale=Math.Min(1.0,Math.Min((work.Width-28)/960,(work.Height-28)/610));
         Window.Width=960*scale; Window.Height=610*scale;
@@ -74,9 +77,9 @@ internal sealed partial class Aurora {
             image.StreamSource=file;image.EndInit();image.Freeze();
             UI<Image>("Scene").Source=image;
         }
-        GuideColumn("01   步行","移动|W A S D","奔跑 / 蹲伏|Shift / Ctrl","跳跃|Space","上下车 / 互动|F / E","武器轮盘|Tab","掩体|Q","瞄准 / 射击|右键 / 左键","近战|B / 中键");
-        GuideColumn("02   驾驶","加速 / 制动|W / S","转向|A / D","手刹|Space","鸣笛|E","灯光|H","载具菜单 / 翻页|Q + 滚轮","向后看|C","离开载具|F");
-        GuideColumn("03   飞行","增加 / 减少油门|W / S","偏航（机头转向）|A / D","滚转（机翼倾斜）|Num 4 / 6","压低 / 拉起机头|Num 8 / 5","起落架|G","开火|左键 / Space / Num 0","鼠标操纵|按住右键","备用油门|Num + / −");
+        GuideColumn("01   步行","移动|W A S D","奔跑 / 蹲伏|Shift / Ctrl","跳跃|Space","上下车 / 互动|F / E","武器切换|Tab + 滚轮","掩体|Q","瞄准 / 射击|右键 / 左键","近战|B / 中键");
+        GuideColumn("02   驾驶","加速 / 制动|W / S","转向|A / D","手刹|Space","鸣笛 / 灯光|E / H","武器切换|Tab + 滚轮","载具菜单 / 翻页|Q + 滚轮","向后看|C","离开载具|F");
+        GuideColumn("03   飞行","增加 / 减少油门|W / S","偏航（机头转向）|A / D","滚转（机翼倾斜）|Num 4 / 6","压低 / 拉起机头|Num 8 / 5","起落架|G","开火|左键 / Space / Num 0","鼠标操纵|按住右键","武器切换|Tab (LB)");
         try {session.Restore();saved=session.Game!="";} catch(Exception){ saved=false; }
         UI<RadioButton>(session.SeriesS?"SeriesS":"SeriesX").IsChecked=true;
         foreach(string id in new[]{"SeriesX","SeriesS"})
@@ -175,6 +178,7 @@ internal sealed partial class Aurora {
             var next=new Process{StartInfo=info};
             string logPath=Path.Combine(session.Logs,"engine.log");
             log=new StreamWriter(logPath,false,new UTF8Encoding(false)){AutoFlush=true};
+            if(session.RedOtter)log.WriteLine("[Aurora] RedOtter compatibility = "+session.CompatibilityStatus);
             next.OutputDataReceived+=Print;
             next.ErrorDataReceived+=Print;
             if(!next.Start()) throw new IOException(I18n.T("无法启动引擎。"));

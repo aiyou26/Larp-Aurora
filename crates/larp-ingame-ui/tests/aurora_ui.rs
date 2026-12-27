@@ -229,3 +229,41 @@ fn verify_hud(traditional: bool) {
     }
 }
 
+#[test]
+fn wheel_hints_stay_centered_without_f9_and_clear_on_release() {
+    use larp_ingame_ui::paint::PageHint;
+    use larp_ui::primitives::SLOT_TOP;
+    let mut text = TextSystem::new();
+    let mut shell = OverlayShell::new(
+        Settings::defaults().with(SettingId::BootHint, value::OFF).with(SettingId::PerfHud, value::HUD_OFF),
+        showcase::display_4k(), 0.0,
+    );
+    for lang in ["en", "zh-CN", "zh-TW"] {
+        text.translate = match lang {
+            "zh-CN" if text.has_glyph(Weight::Regular, '滚') => Some(chinese::translate),
+            "zh-TW" if text.has_glyph(Weight::Regular, '滾') => Some(chinese::traditional),
+            _ => None,
+        };
+        for mode in [PageHint::Weapons, PageHint::Vehicle, PageHint::Off] {
+            shell.set_page_hint(mode);
+            for (w, h) in [(1280,720), (1920,1080), (3440,1440), (3840,2160)] {
+                let mut packet = FramePacket::with_capacity();
+                shell.build(&mut packet, &mut text, OutputSpec::new(w, h, 1), 1).unwrap();
+                let region = packet.glass().iter().find(|g| g.slot == SLOT_TOP);
+                if mode == PageHint::Off {
+                    assert!(region.is_none());
+                    continue;
+                }
+                let [left, top, right, bottom] = region.unwrap().rect;
+                assert!((left + right - w as i32).abs() <= 2);
+                assert!(left > 0 && right < w as i32 && top > h as i32 * 4 / 5 && bottom < h as i32);
+                if w == 1280 && let Some(path) = std::env::var_os("AURORA_SHOTS").map(std::path::PathBuf::from) {
+                    std::fs::create_dir_all(&path).unwrap();
+                    let bg = Image { width: w, height: h, rgba: [36,55,75,255].repeat((w*h) as usize) };
+                    let img = render(&packet, &bg, text.atlas().pixels(), ATLAS_SIZE, UiParams::default());
+                    larp_ui::soft::write_png(&img, &path.join(format!("hint-{mode:?}-{lang}.png"))).unwrap();
+                }
+            }
+        }
+    }
+}

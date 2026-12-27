@@ -30,10 +30,23 @@ internal sealed partial class Aurora {
         foreach(object child in LogicalTreeHelper.GetChildren(parent))
             if(child is DependencyObject)Collect((DependencyObject)child);
     }
+    void UpdatePluginNote(){
+        string label="";
+        if(UI<CheckBox>("RedOtter").IsChecked==true){
+            string route=session.PluginRoute();
+            if(route=="")label=T("未检测到插件");
+            else if(route=="mixed")label=T("检测到多个代理");
+            else if(route=="winmm" && !String.IsNullOrWhiteSpace(Environment.GetEnvironmentVariable("LARP_MFG_UNLOCKER_DLL")))
+                label=T("外部 MFG 冲突");
+            else label=route;
+        }
+        Text("PluginNote").Text=label;
+    }
     void Language(string tag) {
         I18n.English=tag=="en";
         I18n.Traditional=tag=="zh-TW";
         foreach(var apply in translations)apply();
+        UpdatePluginNote();
     }
     void ReadLanguage(){
         try{Language(session.Language());}
@@ -130,6 +143,8 @@ internal sealed partial class Aurora {
     }
     void InitSettings(){
         Collect(Window);
+        UI<CheckBox>("RedOtter").Checked+=delegate{UpdatePluginNote();};
+        UI<CheckBox>("RedOtter").Unchecked+=delegate{UpdatePluginNote();};
         ReadLanguage();
         Btn("Settings").Click+=delegate{
             if(engine!=null || editing)return;
@@ -137,6 +152,8 @@ internal sealed partial class Aurora {
                 prefs=new Preferences(session.Config);
                 loading=true;
                 foreach(string field in Fields)Box(field).Items.Clear();
+                UI<CheckBox>("Diagnostics").IsChecked=session.Diagnostics;
+                UI<CheckBox>("RedOtter").IsChecked=session.RedOtter;
                 profileChanged=qualityChanged=fgChanged=false;
                 Populate();
                 editing=true;
@@ -203,10 +220,13 @@ internal sealed partial class Aurora {
         prefs.Raw("graphics","motion_blur",Choice("Blur"));
         prefs.Raw("graphics","depth_of_field",Choice("Dof"));
         prefs.Save();
+        bool oldDiag=session.Diagnostics,oldPlugin=session.RedOtter;
+        session.Diagnostics=UI<CheckBox>("Diagnostics").IsChecked==true;
+        session.RedOtter=UI<CheckBox>("RedOtter").IsChecked==true;
         string oldSr=session.FsrSr,oldFg=session.FsrFg;
         session.FsrSr=GraphicsOptions.Major(sr);
         session.FsrFg=GraphicsOptions.Major(choice);
-        try{session.Save();}catch{session.FsrSr=oldSr;session.FsrFg=oldFg;throw;}
+        try{session.Save();}catch{session.Diagnostics=oldDiag;session.RedOtter=oldPlugin;session.FsrSr=oldSr;session.FsrFg=oldFg;throw;}
         HideOptions();
         if(needsSetup)ShowSetup();
     }

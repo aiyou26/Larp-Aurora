@@ -2987,7 +2987,13 @@ pub fn mouse_captured() -> bool {
 }
 
 pub(super) fn discard_motion() {
-    *CAR_PAGES.lock().unwrap_or_else(|e| e.into_inner())=CarPages::default();
+    {
+        let mut pages = MENU_PAGES.lock().unwrap_or_else(|e| e.into_inner());
+        if pages.mode != PageHint::Off {
+            *pages = MenuPages::default();
+            larp_gpu::overlay::ingame::set_page_hint(PageHint::Off);
+        }
+    }
     RIGHT_STICK_MOUSE_ACTIVE.store(false, Ordering::Relaxed);
     RAW_DX.store(0, Ordering::Relaxed);
     RAW_DY.store(0, Ordering::Relaxed);
@@ -4419,34 +4425,81 @@ pub(super) fn camera_shortcut(keys: &[KeyState]) -> bool {
     vk != 0 && key_held(keys, vk)
 }
 
-// Keep the car menu active when its radial UI appears. Separate wheel detents
-// with a release interval so repeated polling cannot drop a press.
+use larp_ingame_ui::paint::PageHint;
+
+// Both radial menus need a release between consecutive detents. Never let a
+// queued page turn reach aim/fire, the map, or the normal D-pad after closing.
 #[derive(Default)]
-struct CarPages { held: bool, pending: i32, pulse: u32, started: u64 }
-static CAR_PAGES: Mutex<CarPages> = Mutex::new(CarPages { held:false, pending:0, pulse:0, started:0 });
-impl CarPages {
-    fn step(&mut self, active: bool, now: u64, wheel: i32, buttons: &mut u32) -> i32 {
-        if !active {
-            let was = self.held;
-            *self = Self::default();
-            return if was { 0 } else { wheel };
+struct MenuPages {
+    mode: PageHint,
+    pending: i32,
+    pulse: i32,
+    started: u64,
+}
+static MENU_PAGES: Mutex<MenuPages> = Mutex::new(MenuPages {
+    mode: PageHint::Off, pending: 0, pulse: 0, started: 0,
+});
+
+impl MenuPages {
+    fn step(&mut self, mode: PageHint, now: u64, wheel: i32, buttons: &mut u32) -> (i32, i32) {
+        let changed = self.mode != mode;
+        if changed {
+            *self = Self { mode, ..Self::default() };
         }
-        self.held = true;
-        *buttons |= LEFT;
-        *buttons &= !(LEFT_SHOULDER | RIGHT_SHOULDER);
-        self.pending = self.pending.saturating_add(wheel).clamp(-960,960);
+        if mode == PageHint::Off {
+            return (if changed { 0 } else { wheel }, 0);
+        }
+        self.pending = self.pending.saturating_add(wheel).clamp(-960, 960);
         if self.pulse == 0 || now.saturating_sub(self.started) >= 115_000 {
-            self.pulse = if self.pending >= 120 { LEFT_SHOULDER }
-                else if self.pending <= -120 { RIGHT_SHOULDER } else { 0 };
+            self.pulse = if self.pending.abs() >= 120 { self.pending.signum() } else { 0 };
             if self.pulse != 0 {
-                self.pending -= self.pending.signum()*120;
+                self.pending -= self.pulse * 120;
                 self.started = now;
             }
         }
-        if now.saturating_sub(self.started) < 65_000 { *buttons |= self.pulse; }
-        0
+        let pulse = if now.saturating_sub(self.started) < 65_000 { self.pulse } else { 0 };
+        if mode == PageHint::Vehicle {
+            *buttons |= LEFT;
+            *buttons &= !(LEFT_SHOULDER | RIGHT_SHOULDER);
+            if pulse > 0 { *buttons |= LEFT_SHOULDER; }
+            if pulse < 0 { *buttons |= RIGHT_SHOULDER; }
+            (0, 0)
+        } else {
+            (0, pulse)
+        }
     }
 }
+
+fn weapon_pages(cfg: &Bindings, keys: &[KeyState], buttons: u32, radial: bool) -> bool {
+    radial && cfg.partner_vk != 0 && buttons & LEFT_SHOULDER != 0
+        && key_held(keys, 0x09) && !key_held(keys, 0x12)
+        && cfg.buttons.contains(&(0x09, LEFT_SHOULDER))
+        && !is_mouse_vk(cfg.left_trigger_vk) && !is_mouse_vk(cfg.right_trigger_vk)
+}
+
+fn weapon_page_context(seat: SeatContext, cfg: &Bindings, keys: &[KeyState], buttons: u32, radial: bool) -> bool {
+    // Require the title's quick-select HUD. A short Tab in a jet is just LB.
+    !seat.flying && weapon_pages(cfg, keys, buttons, radial)
+        && (seat.driving || crate::vehicle::seat() != crate::vehicle::Seat::AircraftPilot)
+}
+
+fn drive_menu_triggers(pulse: i32, lt: &mut f32, rt: &mut f32) {
+    // Temporarily give the radial exclusive use of LT/RT. Held pedals must
+    // yield even on the neutral poll between two detents.
+    *lt = 0.0;
+    *rt = 0.0;
+    page_triggers(pulse, lt, rt);
+}
+
+fn page_triggers(pulse: i32, lt: &mut f32, rt: &mut f32) {
+    // Nearly full analog pressure is never latched by Taps as a digital
+    // click. A wheel pulse must not replay as a shot when Tab is released.
+    if *lt == 0.0 && *rt == 0.0 {
+        if pulse > 0 { *lt = 0.99; }
+        if pulse < 0 { *rt = 0.99; }
+    }
+}
+
 fn alt_direction(cfg: &Bindings, keys: &[KeyState]) -> u32 {
     if cfg.partner_vk != 0 && key_held(keys,cfg.partner_vk)
         && ![0x09,0x0D,0x73].iter().any(|&vk| key_held(keys,vk)) { RIGHT } else { 0 }
@@ -4591,9 +4644,23 @@ pub(super) fn mnk_pad(keys: &[KeyState], seat: SeatContext) -> PadState {
     let open = captured && !map_open && !crate::settings::is_open();
     if open { buttons |= alt_direction(&cfg, keys); }
     let car_pages = driving && !seat.flying && open && classic_q;
-    let wheel = CAR_PAGES.lock().unwrap_or_else(|e| e.into_inner())
-        .step(car_pages,super::now(),WHEEL_ACCUM.swap(0,Ordering::Relaxed),&mut buttons);
     let partial_held = any_bound_vk_held(keys, mb, &cfg.partial_trigger_vks);
+    let mode = if car_pages {
+        PageHint::Vehicle
+    } else if open && !partial_held && !mouse_on_pad
+        && weapon_page_context(seat, &cfg, keys, buttons, wheel_open)
+    {
+        PageHint::Weapons
+    } else {
+        PageHint::Off
+    };
+    let (wheel, page) = {
+        let mut pages = MENU_PAGES.lock().unwrap_or_else(|e| e.into_inner());
+        if pages.mode != mode {
+            larp_gpu::overlay::ingame::set_page_hint(mode);
+        }
+        pages.step(mode, super::now(), WHEEL_ACCUM.swap(0, Ordering::Relaxed), &mut buttons)
+    };
     let partial_level = f32::from_bits(PARTIAL_TRIGGER_BITS.load(Ordering::Relaxed));
     let level = keyboard_pressure(
         &mut buttons,
@@ -4660,6 +4727,13 @@ pub(super) fn mnk_pad(keys: &[KeyState], seat: SeatContext) -> PadState {
             &mut left_y,
         );
     }
+    if mode == PageHint::Weapons {
+        if driving {
+            drive_menu_triggers(page, &mut left_trigger, &mut right_trigger);
+        } else {
+            page_triggers(page, &mut left_trigger, &mut right_trigger);
+        }
+    }
     left_trigger = press_partially(partial_held, level, left_trigger);
     right_trigger = press_partially(partial_held, level, right_trigger);
 
@@ -4682,6 +4756,20 @@ pub(super) fn mnk_pad(keys: &[KeyState], seat: SeatContext) -> PadState {
     }
     if map.right_trigger {
         right_trigger = 1.0;
+    }
+
+    if larp_core::flight::enabled() && seat.flying {
+        // Log transitions only. No aim assist, target detection or extra pad presses.
+        static LAST: AtomicU32 = AtomicU32::new(u32::MAX);
+        let tab = key_held(keys, 0x09);
+        let state = (buttons & (LEFT_SHOULDER | RIGHT_SHOULDER | RIGHT_STICK | LEFT | RIGHT))
+            | ((tab as u32) << 24) | ((wheel_open as u32) << 25) | ((flying as u32) << 26);
+        if LAST.swap(state, Ordering::Relaxed) != state {
+            tracing::info!(tab, wheel_open, flying, lb = buttons & LEFT_SHOULDER != 0,
+                rb = buttons & RIGHT_SHOULDER != 0, r3 = buttons & RIGHT_STICK != 0,
+                left = buttons & LEFT != 0, right = buttons & RIGHT != 0, left_trigger, right_trigger,
+                "Aurora pilot input");
+        }
     }
 
     // Weapon-aware extras (off unless asked): unarmed LMB melee, and the
@@ -5848,11 +5936,89 @@ mod tests {
         assert_eq!(alt_direction(&b,&[]),0);
     }
     #[test]
+    fn aurora_weapon_pages_require_the_classic_tab_radial() {
+        let mut cfg = build_bindings(&preset_map(Profile::Classic));
+        let tab = [ks(0x09)];
+        assert!(weapon_pages(&cfg, &tab, LEFT_SHOULDER, true));
+        assert!(!weapon_pages(&cfg, &tab, LEFT_SHOULDER, false));
+        assert!(!weapon_pages(&cfg, &[], LEFT_SHOULDER, true));
+        assert!(!weapon_pages(&cfg, &[ks(0x09), ks(0x12)], LEFT_SHOULDER, true));
+        assert!(!weapon_pages(&cfg, &tab, 0, true));
+        cfg.right_trigger_vk = 0x05;
+        assert!(!weapon_pages(&cfg, &tab, LEFT_SHOULDER, true));
+    }
+
+    #[test]
+    fn aurora_weapon_pages_do_not_replay_after_tab_release() {
+        let mut p = MenuPages::default();
+        let mut buttons = LEFT_SHOULDER | A;
+        let w = PageHint::Weapons;
+        assert_eq!(p.step(w, 0, 60, &mut buttons), (0, 0));
+        assert_eq!(p.step(w, 1, 60, &mut buttons), (0, 1));
+        assert_eq!(p.step(w, 70_000, -240, &mut buttons), (0, 0));
+        assert_eq!(p.step(w, 120_000, 0, &mut buttons), (0, -1));
+        assert_eq!(buttons, LEFT_SHOULDER | A);
+        assert_eq!(p.step(PageHint::Off, 130_000, -120, &mut buttons), (0, 0));
+        assert_eq!(p.step(PageHint::Off, 132_000, 120, &mut buttons), (120, 0));
+        assert_eq!(p.step(w, 250_000, 0, &mut buttons), (0, 0));
+        for pulse in [-1, 1] {
+            let mut pad = PadState::default();
+            let mut taps = super::super::taps::Taps::default();
+            page_triggers(pulse, &mut pad.left_trigger, &mut pad.right_trigger);
+            assert_eq!(pad.left_trigger > 0.9, pulse > 0);
+            assert_eq!(pad.right_trigger > 0.9, pulse < 0);
+            assert_eq!(taps.poll(pad, true, 10_000), pad);
+            assert_eq!(taps.poll(PadState::default(), true, 18_000), PadState::default());
+        }
+        let (mut lt, mut rt) = (1.0, 0.0);
+        page_triggers(-1, &mut lt, &mut rt);
+        assert_eq!((lt, rt), (1.0, 0.0));
+    }
+
+    #[test]
+    fn aurora_car_tab_routes_wheel_after_pedals_and_restores_gas() {
+        let cfg = build_bindings(&preset_map(Profile::Classic));
+        let mut seat = SeatContext { driving: true, cinematic: false, ui_or_wheel: true, flying: false };
+        let keys = [ks(0x09), ks(b'W')];
+        let mut bits = eval_buttons_in_context(&cfg, &keys, 0, true, false, true, true);
+        assert!(weapon_page_context(seat, &cfg, &keys, bits, true));
+        assert!(!weapon_page_context(seat, &cfg, &keys, bits, false));
+        let mut pages = MenuPages::default();
+        let mut input = |now, delta, mode| {
+            let (rest, pulse) = pages.step(mode, now, delta, &mut bits);
+            let (mut lt, mut rt, mut ly) = (0.0, 0.0, 0.0);
+            apply_driving_overrides(&cfg, &keys, 0, true, false, &mut bits, &mut lt, &mut rt, &mut ly);
+            if mode == PageHint::Weapons { drive_menu_triggers(pulse, &mut lt, &mut rt); }
+            (rest, lt, rt)
+        };
+        assert_eq!(input(0, 120, PageHint::Weapons), (0, 0.99, 0.0));
+        assert_eq!(input(70_000, -120, PageHint::Weapons), (0, 0.0, 0.0));
+        assert_eq!(input(120_000, 0, PageHint::Weapons), (0, 0.0, 0.99));
+        assert_eq!(input(122_000, -120, PageHint::Off), (0, 0.0, 1.0));
+        seat.driving = false;
+        seat.flying = true;
+        assert!(!weapon_page_context(seat, &cfg, &keys, LEFT_SHOULDER, true));
+    }
+
+    #[test]
+    fn aurora_pilot_tab_is_independent_from_fire_and_throttle() {
+        let cfg = build_bindings(&preset_map(Profile::Classic));
+        assert_eq!(fly(&cfg, &[ks(0x09)], 0), (LEFT_SHOULDER, 0.0, 0.0, 0.0, 0.0));
+        assert_eq!(fly(&cfg, &[ks(0x09), ks(b'W')], MB_RIGHT), (LEFT_SHOULDER, 0.0, 1.0, 0.0, 0.0));
+        assert_eq!(fly(&cfg, &[ks(0x09)], MB_LEFT).0, LEFT_SHOULDER | RIGHT_SHOULDER);
+        assert_eq!(fly(&cfg, &[ks(b'C')], 0).0, RIGHT_STICK);
+        assert_eq!(fly(&cfg, &[ks(0x25)], 0).0, LEFT);
+        assert_eq!(fly(&cfg, &[ks(0x27)], 0).0, RIGHT);
+        assert_eq!(fly(&cfg, &[], 0).0, 0);
+    }
+
+    #[test]
     fn aurora_driving_q_pages_release_and_restore() {
-        let mut p=CarPages::default();
+        let mut p=MenuPages::default();
         let mut run=|held,t,delta| {
             let mut buttons=if held { LEFT_SHOULDER|RIGHT_SHOULDER|A } else { A };
-            let rest=p.step(held,t,delta,&mut buttons);
+            let (rest, trigger)=p.step(if held { PageHint::Vehicle } else { PageHint::Off },t,delta,&mut buttons);
+            assert_eq!(trigger, 0);
             (buttons,rest)
         };
         assert_eq!(run(true,0,0),(LEFT|A,0));

@@ -28,10 +28,13 @@ fn numbers(v: &View) -> (Line<32>, Line<32>, Line<32>) {
     } else {
         Line::format(format_args!("{:.1} ms", 1000.0 / base.max(0.001)))
     };
-    let low = if s.samples == 0 || !s.low1_fps.is_finite() || s.low1_fps <= 0.0 {
+    let base_low = v.status.base_low1_fps.unwrap_or_else(|| {
+        if v.status.fg == FgHealth::Active { 0.0 } else { s.low1_fps }
+    });
+    let low = if s.samples == 0 || !base_low.is_finite() || base_low <= 0.0 {
         Line::format(format_args!("--"))
     } else {
-        Line::format(format_args!("{:.0}", s.low1_fps))
+        Line::format(format_args!("{:.0}", base_low))
     };
     (fps, ms, low)
 }

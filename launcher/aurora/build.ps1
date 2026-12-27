@@ -20,9 +20,18 @@ $flags+="/resource:$PSScriptRoot\runtime.txt,runtime.txt"
 $manifest=Join-Path $PSScriptRoot '..\..\Cargo.toml'
 & cargo run --locked --offline --quiet --manifest-path $manifest -p larp-settings-core --example aurora_profiles -- "$assets\profiles.txt"
 if($LASTEXITCODE -ne 0){throw 'Profile generation failed'}
+# Keep the Windows file version and launcher caption in sync with Cargo.
+$versionLine = Select-String -LiteralPath $manifest -Pattern '^version\s*=\s*"(\d+\.\d+\.\d+)"' | Select-Object -First 1
+$version = [version]$versionLine.Matches[0].Groups[1].Value
+$release = 'V' + $version.ToString(2)
+@"
+[assembly: System.Reflection.AssemblyVersion("$version.0")]
+[assembly: System.Reflection.AssemblyFileVersion("$version.0")]
+[assembly: System.Reflection.AssemblyInformationalVersion("$release")]
+"@ | Set-Content -LiteralPath "$assets\Version.cs" -Encoding UTF8
 $flags+="/resource:$assets\profiles.txt,profiles.txt"
 $flags+="/resource:$PSScriptRoot\optional.txt,optional.txt"
-$src=@("$PSScriptRoot\Graphics.cs","$PSScriptRoot\Options.cs","$PSScriptRoot\Preferences.cs","$PSScriptRoot\I18n.cs","$PSScriptRoot\Session.cs","$PSScriptRoot\Aurora.cs","$PSScriptRoot\Runtime.cs","$PSScriptRoot\Setup.cs")
+$src=@("$assets\Version.cs","$PSScriptRoot\Graphics.cs","$PSScriptRoot\Options.cs","$PSScriptRoot\Preferences.cs","$PSScriptRoot\I18n.cs","$PSScriptRoot\Session.cs","$PSScriptRoot\Aurora.cs","$PSScriptRoot\Runtime.cs","$PSScriptRoot\Setup.cs")
 if($Test){
     $flags+='/target:exe','/main:Test',"/out:$dest\Check.exe","$PSScriptRoot\Test.cs"
 }else{

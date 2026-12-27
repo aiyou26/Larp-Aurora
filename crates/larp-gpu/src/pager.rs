@@ -549,6 +549,25 @@ fn scaled_category_budget(category: u64, asked: u64, own: u64) -> u64 {
     scaled.max(category.min(KEEP_CATEGORY_AT_OR_UNDER))
 }
 
+// Auto only: a nominal 24 GiB machine can expose less after firmware reserves.
+// Keep the stock budget unless the pool, free RAM, and commit headroom are known.
+fn modest_growth(total: u64, asked: u64, own: u64) -> bool {
+    (22 << 30..STREAM_POOL_12G_MIN_RAM).contains(&total) && asked == 0 && own == SERIES_X_POOL
+}
+
+#[test]
+fn aurora_modest_growth_limits() {
+    let ram = 23667 << 20;
+    assert!(modest_growth(ram, 0, SERIES_X_POOL));
+    assert!(!modest_growth(16 << 30, 0, SERIES_X_POOL));
+    assert!(!modest_growth(24 << 30, 0, SERIES_X_POOL));
+    assert!(!modest_growth(ram, 12 << 30, SERIES_X_POOL));
+    assert!(!modest_growth(ram, 0, 0));
+    assert_eq!(limit_growth_to_free_memory(0, SERIES_X_POOL, 7 << 30, FREE_RAM_RESERVE, u64::MAX), SERIES_X_POOL);
+    assert_eq!(limit_growth_to_free_memory(0, SERIES_X_POOL, 7 << 30, u64::MAX, FREE_COMMIT_RESERVE), SERIES_X_POOL);
+    assert_eq!(limit_growth_to_free_memory(0, SERIES_X_POOL, 7 << 30, 16 << 30, u64::MAX), 7 << 30);
+}
+
 fn lower_budget() {
     let asked = ASKED.load(Relaxed) & !0xFFFF;
     let from = if asked != 0 { BUDGET_ASKED } else { BUDGET_AUTO };
@@ -561,11 +580,12 @@ fn lower_budget() {
         let own = unsafe { (t.budget as *const u64).read_volatile() };
         if asked == 0 || asked > own {
             let total_ram = host_total_physical_ram();
-            if !stream_pool_12g_ram_allowed(total_ram) {
+            let modest = modest_growth(total_ram, asked, own);
+            if !modest && !stream_pool_12g_ram_allowed(total_ram) {
                 tracing::info!(
                     total_ram_mib = total_ram >> 20,
                     title_budget_mib = own >> 20,
-                    "streamed memory: keeping title stream pool budget on <=16 GiB system RAM to prevent pagefile thrash (refusing LARP_STREAM_POOL_12G=1)"
+                    "streamed memory: keeping title stream pool budget below 24 GiB usable RAM to prevent pagefile thrash (refusing LARP_STREAM_POOL_12G=1)"
                 );
                 return;
             }
@@ -577,8 +597,9 @@ fn lower_budget() {
                 return;
             }
             let reserved = RESERVED.load(Relaxed);
-            let (ram_free, commit_free) = available_system_memory().unwrap_or((u64::MAX, u64::MAX));
+            let (ram_free, commit_free) = available_system_memory().unwrap_or((0, 0));
             let unlocked = resolve_unlocked_stream_budget(asked, own, reserved, physical, stream_pool_16g_cap_enabled())
+                .map(|target| if modest { target.min(7 << 30) } else { target })
                 .map(|target| limit_growth_to_free_memory(asked, own, target, ram_free, commit_free))
                 .filter(|&target| target > own);
             match unlocked {

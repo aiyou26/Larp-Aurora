@@ -57,6 +57,8 @@ pub struct PerfStatus {
     pub fg: FgHealth,
     pub fg_factor: u8,
     pub measured_fps: Option<(f32,f32)>,
+    /// Reciprocal mean of the slowest 1% of title frame intervals, excluding generated frames.
+    pub base_low1_fps: Option<f32>,
     pub fg_name: &'static str,
     pub upscaler: &'static str,
     pub rt: bool,
@@ -75,6 +77,7 @@ impl Default for PerfStatus {
             fg: FgHealth::Off,
             fg_factor: 1,
             measured_fps: None,
+            base_low1_fps: None,
             fg_name: "",
             upscaler: "",
             rt: false,

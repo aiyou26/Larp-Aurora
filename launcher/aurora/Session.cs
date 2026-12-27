@@ -11,7 +11,7 @@ using System.Web.Script.Serialization;
 internal sealed class Session {
     public readonly string Root, Storage, Engine, Config, Progress, Logs;
     public string Game = "";
-    public bool SeriesS;
+    public bool SeriesS, Diagnostics, RedOtter;
     public string FsrSr="auto", FsrFg="auto";
     static string VersionChoice(string value){return value=="3" || value=="4"?value:"auto";}
     public const string Defaults = "[meta]\r\nschema_version = 1\r\n\r\n[controls]\r\npreset = \"classic\"\r\nbindings_rev = 2\r\nkeyboard_driving = true\r\nkbm_enabled = true\r\nmixed_input = true\r\n";
@@ -68,6 +68,8 @@ internal sealed class Session {
         Game=(string)doc.Element("Game")??"";
         FsrSr=VersionChoice((string)doc.Element("FsrSr"));
         FsrFg=VersionChoice((string)doc.Element("FsrFg"));
+        Diagnostics=(string)doc.Element("Diagnostics")=="1";
+        RedOtter=(string)doc.Element("RedOtter")=="1";
         SeriesS=(string)doc.Element("Console")=="series-s";
     }
     string Model { get {return SeriesS?"series-s":"series-x";} }
@@ -75,7 +77,7 @@ internal sealed class Session {
         Directory.CreateDirectory(Storage);
         string tmp=StateFile+"."+Guid.NewGuid().ToString("N")+".tmp";
         try {
-            new XElement("Aurora",new XElement("Game",Game),new XElement("Console",Model),new XElement("FsrSr",FsrSr),new XElement("FsrFg",FsrFg)).Save(tmp);
+            new XElement("Aurora",new XElement("Game",Game),new XElement("Diagnostics",Diagnostics?"1":"0"),new XElement("RedOtter",RedOtter?"1":"0"),new XElement("Console",Model),new XElement("FsrSr",FsrSr),new XElement("FsrFg",FsrFg)).Save(tmp);
             if(File.Exists(StateFile)) File.Replace(tmp,StateFile,null);
             else File.Move(tmp,StateFile);
         } finally { if(File.Exists(tmp)) File.Delete(tmp); }
@@ -100,6 +102,45 @@ internal sealed class Session {
     }
     internal string Language() {
         return EnsureLanguage(()=>System.Globalization.CultureInfo.CurrentUICulture.Name);
+    }
+    // Match an installed NR plugin AND its bridge beside the rendering executable.
+    // Never infer ownership of winmm.dll from the filename alone.
+    internal string PluginRoute() {
+        string bin=Path.GetDirectoryName(Engine);
+        bool direct=File.Exists(Path.Combine(bin,"dlssnr-amd.asi"));
+        bool opti=File.Exists(Path.Combine(bin,@"OptiScaler\plugins\dlssnr-amd.asi"))
+            && File.Exists(Path.Combine(bin,"OptiScaler.ini"));
+        bool dxgi=File.Exists(Path.Combine(bin,"dxgi.dll"));
+        bool winmm=File.Exists(Path.Combine(bin,"winmm.dll"));
+        if(!direct && !opti)return "";
+        if((direct && opti) || (dxgi && winmm))return "mixed";
+        if(direct && dxgi)return "standalone";
+        if(opti && winmm)return "winmm";
+        if(opti && dxgi)return "dxgi";
+        return "";
+    }
+    internal string CompatibilityStatus { get; private set; }
+    internal void ConfigureCompatibility(ProcessStartInfo info) {
+        CompatibilityStatus="off";
+        if(!RedOtter)return;
+        string route=PluginRoute();
+        if(route=="" || route=="mixed"){
+            CompatibilityStatus=route==""?"not detected":"ambiguous installation";
+            return;
+        }
+        if(route=="winmm"){
+            // The engine's automatic MFG discovery can claim a WinMM bridge.
+            // Do not replace an explicitly configured external DLL.
+            if(!String.IsNullOrWhiteSpace(info.EnvironmentVariables["LARP_MFG_UNLOCKER_DLL"])){
+                CompatibilityStatus="external MFG conflict";
+                return;
+            }
+            info.EnvironmentVariables["LARP_MFG_UNLOCKER"]="0";
+        }
+        // Resolve the plugin's relative resources like the upstream launcher.
+        // The portable data, configuration and shader paths stay absolute.
+        info.WorkingDirectory=Path.GetDirectoryName(Engine);
+        CompatibilityStatus=route;
     }
     public ProcessStartInfo Prepare() {
         if(Missing!="") throw new IOException(I18n.T("缺少 ")+Missing+I18n.T("，请完整解压程序包。"));
@@ -137,6 +178,9 @@ internal sealed class Session {
         info.EnvironmentVariables.Remove("LARP_LANGUAGE");
         info.EnvironmentVariables["LARP_CONFIG"]=Config;
         info.EnvironmentVariables["LARP_DATA_DIR"]=Path.Combine(Root,"data");
+        if(Diagnostics)
+            info.EnvironmentVariables["LARP_FLIGHT_RECORDER"]=Path.Combine(Logs,"flight-"+DateTime.UtcNow.ToString("yyyyMMdd-HHmmss-fff",System.Globalization.CultureInfo.InvariantCulture)+".log");
+        ConfigureCompatibility(info);
         return info;
     }
     internal sealed class Phase {

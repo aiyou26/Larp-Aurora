@@ -42,7 +42,7 @@ const _: () = assert!(std::mem::offset_of!(Queue, kind) == 0x10);
 
 #[derive(Default)]
 struct Holding {
-    items: Vec<Held>,
+    items: std::collections::VecDeque<Held>,
     /// A Wait can drain before ExecuteCommandLists arrives. Keep the
     /// componentwise maximum until the next run, including across signals
     /// and passes that stop at another wait.
@@ -207,7 +207,7 @@ fn value_met_now() -> bool {
         waiting.iter().any(|&q| {
             // SAFETY: a live queue: one is freed and taken off the list with the list locked ([`release`]).
             let held = unsafe { &(*(q as *const Queue)).held };
-            held.try_lock().is_ok_and(|held| matches!(held.items.first(), Some(Held::Value(wait)) if wait.met()))
+            held.try_lock().is_ok_and(|held| matches!(held.items.front(), Some(Held::Value(wait)) if wait.met()))
         })
     })
 }
@@ -410,7 +410,7 @@ fn submit_cut(this: This, lists: &[This]) {
             let mut held = lock(&queue(this).held);
             for (waits, taken, order) in parts {
                 held.items.extend(waits.into_iter().map(Held::Value));
-                held.items.push(Held::Run(taken, order));
+                held.items.push_back(Held::Run(taken, order));
             }
         }
         let mut waiting = lock(&WAITING);
@@ -432,7 +432,7 @@ fn hold(this: This, what: impl FnOnce() -> Held) -> Option<[u64; 2]> {
     if held.items.is_empty() {
         return Some(held.pending_behind);
     }
-    held.items.push(what());
+    held.items.push_back(what());
     None
 }
 
@@ -451,15 +451,18 @@ fn resolve_held_fence_wait(native_flag: bool, all: bool, late: bool) -> bool {
 }
 
 #[inline(never)]
-fn drain_held(all: bool) {
+fn drain_held(all: bool) -> (u64, u64) {
+    let mut forced = (0, 0);
+    // Snapshot without holding WAITING during submission. Reuse capacity across passes.
+    let mut queues = Vec::new();
     // Whether a queue is left standing at a memory value: the last pass
     // over the queues says (it moves nothing).
     let mut at_value;
     loop {
         at_value = false;
-        let queues = lock(&WAITING).clone();
+        queues.clone_from(&*lock(&WAITING));
         let mut moved = false;
-        for q in queues {
+        for &q in &queues {
             // SAFETY: a live queue: one is freed and taken off the list
             // only with `RELEASING` held, which this pass holds
             // ([`release`]).
@@ -467,7 +470,7 @@ fn drain_held(all: bool) {
             let mut holding = lock(&queue.held);
             let Holding { items: held, pending_behind } = &mut *holding;
             loop {
-                let met = match held.first_mut() {
+                let met = match held.front_mut() {
                     None => break,
                     Some(Held::Wait(fence, value, fallback, _)) if crate::fence::value(fence.as_this()) < *value => {
                         let native = resolve_held_fence_wait(
@@ -494,11 +497,12 @@ fn drain_held(all: bool) {
                         *behind = (*behind).max(mark);
                     }
                 }
-                match held.remove(0) {
+                match held.pop_front().expect("head just inspected") {
                     Held::Wait(fence, value, fallback, started) => {
                         crate::host::slow_submit::record_held_wait(queue.kind, started);
                         crate::host::count_fence_wait(met.is_some(), fallback);
                         if all && met.is_none() && crate::fence::value(fence.as_this()) < value {
+                            forced.1 += 1;
                             static SEEN: AtomicU64 = AtomicU64::new(0);
                             if SEEN.fetch_add(1, Ordering::Relaxed) < 16 {
                                 tracing::warn!(
@@ -516,6 +520,7 @@ fn drain_held(all: bool) {
                         // Passed at a present without being met: what the
                         // queue stood at.
                         if all && met.is_none() {
+                            forced.0 += 1;
                             static SEEN: AtomicU64 = AtomicU64::new(0);
                             if SEEN.fetch_add(1, Ordering::Relaxed) < 16 {
                                 tracing::warn!(
@@ -548,7 +553,7 @@ fn drain_held(all: bool) {
                             let waits = held.iter().take_while(|h| matches!(h, Held::Value(_))).count();
                             if waits > 0
                                 && matches!(held.get(waits), Some(Held::Run(..)))
-                                && held[..waits].iter().all(|h| matches!(h, Held::Value(w) if w.met()))
+                                && held.iter().take(waits).all(|h| matches!(h, Held::Value(w) if w.met()))
                             {
                                 crate::copystat::add(crate::copystat::C::PartsTogether, 1);
                             }
@@ -583,7 +588,7 @@ fn drain_held(all: bool) {
                             static ONCE: AtomicBool = AtomicBool::new(false);
                             if !ONCE.swap(true, Ordering::Relaxed) {
                                 tracing::warn!(
-                                    "queues: a queue still held a submission at a present; its fence was not reached"
+                                    "queues: releasing a held submission during the Present fallback pass"
                                 );
                             }
                         }
@@ -608,6 +613,7 @@ fn drain_held(all: bool) {
         }
     }
     stands_at_value(at_value);
+    forced
 }
 
 /// Runs what waiting queues hold as far as their fences have been reached
@@ -659,13 +665,20 @@ fn release_held_at_present(late: bool) {
         return;
     }
     let _zones = crate::submitzones::enter(crate::submitzones::Place::Release);
+    let start = larp_core::flight::enabled().then(std::time::Instant::now);
     let guard = releasing(Releaser::Present);
+    let locked = start.map(|_| std::time::Instant::now());
     RECHECK.store(false, Ordering::SeqCst);
     if late {
         drain_held(false);
     }
-    drain_held(true);
+    let (values, fences) = drain_held(true);
     drop(guard);
+    if let (Some(start), Some(locked)) = (start, locked) {
+        larp_core::flight::note_present_queues(
+            (locked - start).as_micros() as u64, locked.elapsed().as_micros() as u64, values, fences,
+        );
+    }
     if crate::perf_flags::opt_release_held() && RECHECK.load(Ordering::SeqCst) {
         release_held(false, Releaser::Present);
     }
@@ -690,7 +703,7 @@ pub(crate) fn held_report() -> Vec<String> {
             continue;
         };
         let held = &held.items;
-        let stands = match held.first() {
+        let stands = match held.front() {
             None => "nothing".to_string(),
             Some(Held::Wait(fence, value, ..)) => {
                 format!(
@@ -875,7 +888,7 @@ extern "system" fn execute(this: This, count: u32, lists: *const This) {
                         [0; 2],
                     );
                 } else {
-                    held.items.push(Held::Run(ahead, order));
+                    held.items.push_back(Held::Run(ahead, order));
                     drop(held);
                     let mut waiting = lock(&WAITING);
                     if !waiting.contains(&(this as usize)) {
@@ -1011,7 +1024,7 @@ extern "system" fn wait(this: This, fence: This, value: u64) -> HRESULT {
             let mut held = lock(&queue(this).held);
             let behind = !held.items.is_empty() || now < value;
             if behind {
-                held.items.push(Held::Wait(
+                held.items.push_back(Held::Wait(
                     crate::fence::FenceRef::retain(fence),
                     value,
                     None,

@@ -23,7 +23,8 @@ use crate::host::Host;
 use crate::present_queue::PresentQueue;
 
 const SAMPLES: usize = 256;
-const STATUS_EVERY_S: f64 = 0.25;
+const STATUS_EVERY_S: f64 = 0.5;
+const RATE_EVERY_S: f64 = 0.25;
 
 #[cfg(test)]
 static RAM_SAMPLES: AtomicU64 = AtomicU64::new(0);
@@ -35,7 +36,17 @@ fn bytes_to_gib(bytes: u64) -> f32 {
 fn process_ram_gb() -> f32 {
     #[cfg(test)]
     RAM_SAMPLES.fetch_add(1, Relaxed);
-    bytes_to_gib(crate::host::private_bytes())
+    // The short query reads the working set (including shared pages) without
+    // the per-page walk needed for PrivateWorkingSetSize.
+    use windows_sys::Win32::System::ProcessStatus::{K32GetProcessMemoryInfo, PROCESS_MEMORY_COUNTERS};
+    use windows_sys::Win32::System::Threading::GetCurrentProcess;
+    let mut c = PROCESS_MEMORY_COUNTERS::default();
+    c.cb = size_of::<PROCESS_MEMORY_COUNTERS>() as u32;
+    // SAFETY: current process, writable buffer of exactly cb bytes.
+    if unsafe { K32GetProcessMemoryInfo(GetCurrentProcess(), &mut c, c.cb) } == 0 {
+        return 0.0;
+    }
+    bytes_to_gib(c.WorkingSetSize as u64)
 }
 
 // One atomic word per Present. Zero means a separately submitted generated
@@ -57,6 +68,13 @@ static WANTED: AtomicBool = AtomicBool::new(false);
 static INSTALLED: AtomicBool = AtomicBool::new(false);
 static OPEN: AtomicBool = AtomicBool::new(false);
 // Settings callbacks may already hold STATE through the F10 input path.
+use larp_ingame_ui::paint::PageHint;
+static REQUESTED_PAGE_HINT: AtomicU8 = AtomicU8::new(u8::MAX);
+
+pub fn set_page_hint(hint: PageHint) {
+    REQUESTED_PAGE_HINT.store(hint as u8, Release);
+}
+
 static REQUESTED_HUD: AtomicU8 = AtomicU8::new(u8::MAX);
 static REQUESTED_HUD_HIDDEN: AtomicU8 = AtomicU8::new(u8::MAX);
 static REQUESTED_HUD_STYLE: AtomicU8 = AtomicU8::new(u8::MAX);
@@ -272,6 +290,7 @@ pub fn install(host: Box<dyn OverlayHost + Send>, saved: Settings, bench: bool) 
         title_since: TITLE_HEAD.load(Relaxed),
         warmup_until: 0.0,
         status_at: f64::NEG_INFINITY,
+        rate_at: f64::NEG_INFINITY,
         queued: Replays::default(),
         draw: None,
         in_flight: false,
@@ -406,6 +425,7 @@ pub(crate) fn bundle_view() -> Option<(Settings, DisplayInfo, PerfStats)> {
 /// presses it hands back to the game.
 pub fn tick() -> Replays {
     if !TICK_ACTIVE.load(Acquire)
+        && REQUESTED_PAGE_HINT.load(Acquire) == u8::MAX
         && REQUESTED_HUD.load(Acquire) == u8::MAX
         && REQUESTED_HUD_HIDDEN.load(Acquire) == u8::MAX
         && REQUESTED_HUD_STYLE.load(Acquire) == u8::MAX
@@ -420,6 +440,14 @@ pub fn tick() -> Replays {
         return Replays::default();
     };
     let t = now();
+    let hint = REQUESTED_PAGE_HINT.swap(u8::MAX, Acquire);
+    if hint != u8::MAX {
+        o.shell.set_page_hint(match hint {
+            n if n == PageHint::Weapons as u8 => PageHint::Weapons,
+            n if n == PageHint::Vehicle as u8 => PageHint::Vehicle,
+            _ => PageHint::Off,
+        });
+    }
     let mode = REQUESTED_HUD.swap(u8::MAX, Acquire);
     if mode != u8::MAX {
         o.shell.set_hud_mode(u16::from(mode), t);
@@ -566,6 +594,40 @@ pub(super) fn title_frame() {
     let at = TITLE_HEAD.load(Relaxed);
     TITLE[at as usize % SAMPLES].store(now_nanos(), Relaxed);
     TITLE_HEAD.store(at.wrapping_add(1), Release);
+}
+
+// Only evaluated on the status refresh. Keep the worst three intervals
+// (ceil(255 / 100)) on the stack, avoiding a sort on the present thread.
+fn base_low1(mut newest_first: impl Iterator<Item = u64>) -> Option<f32> {
+    let mut worst = [0u64; SAMPLES.div_ceil(100)];
+    let mut newer = newest_first.next()?;
+    let mut count = 0usize;
+    for older in newest_first.take(SAMPLES - 1) {
+        if older >= newer { break; }
+        let mut gap = newer - older;
+        newer = older;
+        for top in &mut worst {
+            if gap > *top { std::mem::swap(top, &mut gap); }
+        }
+        count += 1;
+    }
+    if count < 100 { return None; }
+    let k = count.div_ceil(100);
+    Some(k as f32 * 1e9 / worst[..k].iter().sum::<u64>() as f32)
+}
+
+fn title_low1(since: u64) -> Option<f32> {
+    let head = TITLE_HEAD.load(Acquire);
+    let start = head.saturating_sub(SAMPLES as u64).max(since);
+    base_low1((start..head).rev().map(|i| TITLE[i as usize % SAMPLES].load(Relaxed)))
+}
+
+#[test]
+fn aurora_low_uses_base_intervals() {
+    assert_eq!(base_low1((0..100).rev()), None);
+    assert_eq!(base_low1((0..=100).rev().map(|n| n * 20_000_000)), Some(50.0));
+    let times = (0..=200).rev().map(|n| n * 10_000_000 + if n == 200 { 20_000_000 } else { 0 });
+    assert_eq!(base_low1(times), Some(50.0)); // average of 30 and 10 ms
 }
 
 fn title_rate(since: u64) -> Option<f32> {
@@ -911,6 +973,7 @@ struct Ingame {
     title_since: u64,
     warmup_until: f64,
     status_at: f64,
+    rate_at: f64,
     queued: Replays,
     draw: Option<Draw>,
     in_flight: bool,
@@ -924,7 +987,14 @@ impl Ingame {
         self.shell.set_prewarm(reported_prewarm(), t);
         if t - self.status_at >= STATUS_EVERY_S {
             self.status_at = t;
+            self.rate_at = t;
             self.refresh_status(host, target);
+        } else if t - self.rate_at >= RATE_EVERY_S {
+            self.rate_at = t;
+            let mut status = *self.shell.perf_status();
+            status.base_low1_fps = title_low1(self.title_since);
+            status.measured_fps = self.fps_pair(status.fg, status.fg_factor);
+            self.shell.set_perf_status(status);
         }
         let replays = self.shell.tick(t, &mut *self.host);
         if !replays.is_empty() {
@@ -1084,6 +1154,14 @@ impl Ingame {
     }
 
     #[inline(never)]
+    fn fps_pair(&self, fg: FgHealth, factor: u8) -> Option<(f32, f32)> {
+        if factor > 1 && fg == FgHealth::Active {
+            recent_rates(self.rates_since, self.title_since)
+        } else {
+            title_rate(self.title_since).map(|base| (base, base))
+        }
+    }
+
     fn refresh_status(&mut self, host: &Host, target: Target) {
         let source = if crate::slfg::live() {
             Generation::Streamline {
@@ -1144,11 +1222,8 @@ impl Ingame {
             fg_factor,
             fg_name,
             upscaler,
-            measured_fps: if fg_factor > 1 && fg == FgHealth::Active {
-                recent_rates(self.rates_since, self.title_since)
-            } else {
-                title_rate(self.title_since).map(|base| (base, base))
-            },
+            base_low1_fps: title_low1(self.title_since),
+            measured_fps: self.fps_pair(fg, fg_factor),
             rt: crate::bvh::hooked(),
             hdr,
             reflex_cap_fps: crate::pacing::last_reflex_cap_fps(),

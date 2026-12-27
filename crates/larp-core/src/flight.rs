@@ -167,6 +167,11 @@ pub struct FlightFrame {
     pub pso_wait_us: u64,
     pub bink_us: u64,
     pub tex_drain_us: u64,
+    pub queue_lock_us: u64,
+    pub queue_drain_us: u64,
+    pub forced_values: u64,
+    pub forced_fences: u64,
+    pub submit_gpu_wait_us: u64,
     pub rt_compact_count: u32,
     pub draws: u32,
     pub fg_state: u32,
@@ -224,6 +229,11 @@ struct AtomicFlightSlot {
     pso_wait_us: AtomicU64,
     bink_us: AtomicU64,
     tex_drain_us: AtomicU64,
+    queue_lock_us: AtomicU64,
+    queue_drain_us: AtomicU64,
+    forced_values: AtomicU64,
+    forced_fences: AtomicU64,
+    submit_gpu_wait_us: AtomicU64,
     rt_compact_count: AtomicU32,
     draws: AtomicU32,
     fg_state: AtomicU32,
@@ -246,6 +256,11 @@ impl AtomicFlightSlot {
             pso_wait_us: AtomicU64::new(0),
             bink_us: AtomicU64::new(0),
             tex_drain_us: AtomicU64::new(0),
+            queue_lock_us: AtomicU64::new(0),
+            queue_drain_us: AtomicU64::new(0),
+            forced_values: AtomicU64::new(0),
+            forced_fences: AtomicU64::new(0),
+            submit_gpu_wait_us: AtomicU64::new(0),
             rt_compact_count: AtomicU32::new(0),
             draws: AtomicU32::new(0),
             fg_state: AtomicU32::new(0),
@@ -270,6 +285,11 @@ impl AtomicFlightSlot {
         self.pso_wait_us.store(f.pso_wait_us, Ordering::Relaxed);
         self.bink_us.store(f.bink_us, Ordering::Relaxed);
         self.tex_drain_us.store(f.tex_drain_us, Ordering::Relaxed);
+        self.queue_lock_us.store(f.queue_lock_us, Ordering::Relaxed);
+        self.queue_drain_us.store(f.queue_drain_us, Ordering::Relaxed);
+        self.forced_values.store(f.forced_values, Ordering::Relaxed);
+        self.forced_fences.store(f.forced_fences, Ordering::Relaxed);
+        self.submit_gpu_wait_us.store(f.submit_gpu_wait_us, Ordering::Relaxed);
         self.rt_compact_count.store(f.rt_compact_count, Ordering::Relaxed);
         self.draws.store(f.draws, Ordering::Relaxed);
         self.fg_state.store(f.fg_state, Ordering::Relaxed);
@@ -296,6 +316,11 @@ impl AtomicFlightSlot {
                 pso_wait_us: self.pso_wait_us.load(Ordering::Relaxed),
                 bink_us: self.bink_us.load(Ordering::Relaxed),
                 tex_drain_us: self.tex_drain_us.load(Ordering::Relaxed),
+                queue_lock_us: self.queue_lock_us.load(Ordering::Relaxed),
+                queue_drain_us: self.queue_drain_us.load(Ordering::Relaxed),
+                forced_values: self.forced_values.load(Ordering::Relaxed),
+                forced_fences: self.forced_fences.load(Ordering::Relaxed),
+                submit_gpu_wait_us: self.submit_gpu_wait_us.load(Ordering::Relaxed),
                 rt_compact_count: self.rt_compact_count.load(Ordering::Relaxed),
                 draws: self.draws.load(Ordering::Relaxed),
                 fg_state: self.fg_state.load(Ordering::Relaxed),
@@ -414,6 +439,11 @@ impl DumpSlot {
                     pso_wait_us: 0,
                     bink_us: 0,
                     tex_drain_us: 0,
+                    queue_lock_us: 0,
+                    queue_drain_us: 0,
+                    forced_values: 0,
+                    forced_fences: 0,
+                    submit_gpu_wait_us: 0,
                     rt_compact_count: 0,
                     draws: 0,
                     fg_state: 0,
@@ -521,7 +551,7 @@ pub fn format_dump(batch: &DumpBatch) -> String {
         &mut out,
         format_args!(
             "flight recorder dump: present_id={} reason={} frames={} suppressed={}\n\
-             present_id,gap_ms,pre_submit_ms,phases_ms,first_task_ms,submits,max_submit_ms,present_ms,pso_ms,bink_ms,tex_drain_ms,rt_compact,draws,fg\n",
+             present_id,gap_ms,pre_submit_ms,phases_ms,first_task_ms,submits,max_submit_ms,present_ms,pso_ms,bink_ms,tex_drain_ms,rt_compact,draws,fg,queue_lock_ms,queue_drain_ms,forced_values,forced_fences,submit_gpu_wait_ms\n",
             batch.trigger_present_id,
             batch.reason.label(),
             batch.len,
@@ -550,7 +580,7 @@ pub fn format_dump(batch: &DumpBatch) -> String {
         let _ = std::fmt::Write::write_fmt(
             &mut out,
             format_args!(
-                "{},{:.2},{:.2},{:.2},{:.2},{},{:.2},{:.2},{:.2},{:.2},{:.2},{},{},{}\n",
+                "{},{:.2},{:.2},{:.2},{:.2},{},{:.2},{:.2},{:.2},{:.2},{:.2},{},{},{},{:.3},{:.3},{},{},{:.3}\n",
                 f.present_id,
                 gap_ms,
                 pre_ms,
@@ -565,6 +595,11 @@ pub fn format_dump(batch: &DumpBatch) -> String {
                 f.rt_compact_count,
                 f.draws,
                 format_fg_state(f.fg_state),
+                f.queue_lock_us as f64 / 1000.0,
+                f.queue_drain_us as f64 / 1000.0,
+                f.forced_values,
+                f.forced_fences,
+                f.submit_gpu_wait_us as f64 / 1000.0,
             ),
         );
     }
@@ -663,6 +698,10 @@ struct ActiveFrame {
     present_call: AtomicU64,
     bink_us: AtomicU64,
     tex_drain_us: AtomicU64,
+    queue_lock_us: AtomicU64,
+    queue_drain_us: AtomicU64,
+    forced_values: AtomicU64,
+    forced_fences: AtomicU64,
     submits: AtomicU32,
     max_submit_us: AtomicU32,
 }
@@ -679,6 +718,10 @@ impl ActiveFrame {
             present_call: AtomicU64::new(0),
             bink_us: AtomicU64::new(0),
             tex_drain_us: AtomicU64::new(0),
+            queue_lock_us: AtomicU64::new(0),
+            queue_drain_us: AtomicU64::new(0),
+            forced_values: AtomicU64::new(0),
+            forced_fences: AtomicU64::new(0),
             submits: AtomicU32::new(0),
             max_submit_us: AtomicU32::new(0),
         }
@@ -780,7 +823,16 @@ fn cpu_duration_excludes_the_present_wait_and_needs_a_previous_end() {
     assert_eq!(cpu_us(1, u64::MAX, 1_000_000), u32::MAX);
 }
 
-/// Accumulates microseconds spent in `texevents::take()` during the current frame.
+/// Time waiting for the release mutex and processing queues at Present.
+#[inline]
+pub fn note_present_queues(lock: u64, drain: u64, values: u64, fences: u64) {
+    ACTIVE.queue_lock_us.fetch_add(lock, Ordering::Relaxed);
+    ACTIVE.queue_drain_us.fetch_add(drain, Ordering::Relaxed);
+    ACTIVE.forced_values.fetch_add(values, Ordering::Relaxed);
+    ACTIVE.forced_fences.fetch_add(fences, Ordering::Relaxed);
+}
+
+/// Accumulate texture drain time for this frame.
 #[inline]
 pub fn add_tex_drain_us(us: u64) {
     if us != 0 {
@@ -800,6 +852,11 @@ pub fn add_bink_us(us: u64) {
 /// pushes into the lock-free 64-frame ring buffer, and triggers an async dump
 /// when `LARP_FLIGHT_RECORDER` is enabled and either threshold trips.
 pub fn on_present_end(now: u64, draws: u64, pso_wait_us: u64, rt_compact_count: u32, fg_state: u32) {
+    on_present_end_with_wait(now, draws, pso_wait_us, rt_compact_count, fg_state, 0);
+}
+
+/// The wait counter aggregates host submission waits. Concurrent waits can overlap.
+pub fn on_present_end_with_wait(now: u64, draws: u64, pso_wait_us: u64, rt_compact_count: u32, fg_state: u32, submit_gpu_wait_us: u64) {
     let freq = qpc_freq();
     let present_id = ACTIVE.present_id.fetch_add(1, Ordering::Relaxed) + 1;
     let prev_present_end = ACTIVE.prev_present_end.swap(now, Ordering::AcqRel);
@@ -821,6 +878,11 @@ pub fn on_present_end(now: u64, draws: u64, pso_wait_us: u64, rt_compact_count: 
     LAST_CPU_US.store(cpu_us(prev_present_end, present_call, freq), Ordering::Relaxed);
     let bink_us = ACTIVE.bink_us.swap(0, Ordering::Relaxed);
     let tex_drain_us = ACTIVE.tex_drain_us.swap(0, Ordering::Relaxed);
+    let record = enabled();
+    let queue_lock_us = if record { ACTIVE.queue_lock_us.swap(0, Ordering::Relaxed) } else { 0 };
+    let queue_drain_us = if record { ACTIVE.queue_drain_us.swap(0, Ordering::Relaxed) } else { 0 };
+    let forced_values = if record { ACTIVE.forced_values.swap(0, Ordering::Relaxed) } else { 0 };
+    let forced_fences = if record { ACTIVE.forced_fences.swap(0, Ordering::Relaxed) } else { 0 };
     let submits = ACTIVE.submits.swap(0, Ordering::Relaxed);
     let max_submit_us = ACTIVE.max_submit_us.swap(0, Ordering::Relaxed);
 
@@ -836,6 +898,11 @@ pub fn on_present_end(now: u64, draws: u64, pso_wait_us: u64, rt_compact_count: 
         pso_wait_us,
         bink_us,
         tex_drain_us,
+        queue_lock_us,
+        queue_drain_us,
+        forced_values,
+        forced_fences,
+        submit_gpu_wait_us,
         rt_compact_count,
         draws: draws.min(u64::from(u32::MAX)) as u32,
         fg_state,
@@ -1119,4 +1186,21 @@ mod tests {
         assert!(after.pool_hits >= before.pool_hits + 1);
         assert!(after.pool_misses >= before.pool_misses + 1);
     }
+}
+
+#[test]
+fn aurora_frame_diagnostics_roundtrip() {
+    let f = FlightFrame {
+        present_id: 1, queue_lock_us: 1100, queue_drain_us: 2200, forced_values: 3,
+        forced_fences: 4, submit_gpu_wait_us: 7700, ..Default::default()
+    };
+    let slot = AtomicFlightSlot::new();
+    slot.write(&f);
+    assert_eq!(slot.read(), Some(f));
+    let mut batch = DumpBatch { len: 1, ..Default::default() };
+    batch.frames[0] = f;
+    let text = format_dump(&batch);
+    let row = text.lines().last().unwrap();
+    assert!(row.ends_with(",1.100,2.200,3,4,7.700"), "{row}");
+    assert_eq!(row.split(',').count(), text.lines().nth(1).unwrap().split(',').count());
 }

@@ -321,6 +321,7 @@ pub struct OverlayShell {
     exit_confirm: bool,
     sheet: Anim,
     hud_hidden: bool,
+    page_hint: paint::PageHint,
     hud_vis: Anim,
     hud_morph: Anim,
     view_mode: ViewMode,
@@ -389,6 +390,7 @@ impl OverlayShell {
             exit_confirm: false,
             sheet: Anim::unit(0.0, SPRING_SHEET, t),
             hud_hidden: false,
+            page_hint: paint::PageHint::Off,
             hud_vis: Anim::unit(on(hud != HudMode::Off), SPRING_SHEET, t),
             hud_morph: Anim::unit(on(hud == HudMode::Expanded), SPRING_SHEET, t),
             view_mode: ViewMode::Simple,
@@ -1568,6 +1570,18 @@ impl OverlayShell {
         !self.is_idle() || self.boot_hint_pending() || self.input.pending_deadline().is_some()
     }
 
+    pub fn set_page_hint(&mut self, hint: paint::PageHint) {
+        self.page_hint = hint;
+    }
+
+    fn visible_page_hint(&self) -> paint::PageHint {
+        if self.pause == GamePauseState::Playing && !self.sheet_open && !self.prewarm_only {
+            self.page_hint
+        } else {
+            paint::PageHint::Off
+        }
+    }
+
     pub fn is_idle(&self) -> bool {
         let t = self.now;
         if !self.prewarm.idle(t) {
@@ -1578,6 +1592,7 @@ impl OverlayShell {
         }
         !self.sheet_open
             && self.sheet.resting_at(0.0, t)
+            && self.visible_page_hint() == paint::PageHint::Off
             && (self.hud_hidden || self.hud_vis.resting_at(0.0, t))
             && !self.hint.active(t)
             && !self.notice.active(t)
@@ -1683,6 +1698,7 @@ impl OverlayShell {
             ach_scroll_manual: self.ach_scroll_manual,
             ach_toast: self.ach_toast.current,
             ach_toast_level: if self.prewarm_only { 0.0 } else { self.ach_toast.level(t) },
+            page_hint: self.visible_page_hint(),
             footer_slot_base: self.footer_slot_base(),
         }
     }

@@ -77,7 +77,7 @@
    <StackPanel Orientation="Horizontal" HorizontalAlignment="Left" Margin="38,0,0,0" VerticalAlignment="Center">
     <Path Fill="#6AF6CB" Data="M0,26 L13,1 L20,1 L7,26 Z M17,12 L21,5 L32,26 L24,26 L21,20 L12,20 Z" />
     <TextBlock Margin="12,0,0,0" VerticalAlignment="Center" FontFamily="Segoe UI" FontSize="17" FontWeight="Bold">Larp-Aurora</TextBlock>
-    <TextBlock Margin="10,2,0,0" VerticalAlignment="Center" FontFamily="Segoe UI" FontSize="13" Foreground="#9BCACA">by Aiyou</TextBlock>
+    <TextBlock Margin="10,2,0,0" VerticalAlignment="Center" FontFamily="Segoe UI" FontSize="13" Foreground="#9BCACA" Name="ReleaseByline">by Aiyou</TextBlock>
     <TextBlock Margin="11,1,10,0" Foreground="#778AA0" VerticalAlignment="Center">/</TextBlock>
     <TextBlock VerticalAlignment="Center" FontSize="13" Foreground="#BCD0DB">启动器</TextBlock>
    </StackPanel>
@@ -151,6 +151,15 @@
      <StackPanel Orientation="Horizontal" VerticalAlignment="Top" Height="45">
       <Path Fill="#6AF6CB" Margin="0,2,15,0" Data="M0,26 L13,1 L20,1 L7,26 Z M17,12 L21,5 L32,26 L24,26 L21,20 L12,20 Z"/>
       <TextBlock VerticalAlignment="Center" FontSize="25" FontWeight="Bold">启动设置</TextBlock>
+     </StackPanel>
+     <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" VerticalAlignment="Top" Height="44">
+      <TextBlock Name="PluginNote" FontSize="12" Margin="0,0,16,0" Foreground="#E6BD89" VerticalAlignment="Center"/>
+      <CheckBox Name="RedOtter" Foreground="#8EE8D4" VerticalAlignment="Center" VerticalContentAlignment="Center" ToolTip="仅适配已为 bin\larp.exe 安装的外部插件。详情见 README。">
+       <TextBlock Margin="4,0,0,0" FontSize="13">RedOtter 兼容</TextBlock>
+      </CheckBox>
+      <CheckBox Name="Diagnostics" Margin="24,0,0,0" Foreground="#8EE8D4" VerticalAlignment="Center" VerticalContentAlignment="Center" ToolTip="将长帧信息写入 logs 目录，重启游戏后生效。">
+       <TextBlock Margin="4,0,0,0" FontSize="13">卡顿诊断</TextBlock>
+      </CheckBox>
      </StackPanel>
      <TextBlock Margin="0,51,0,0" VerticalAlignment="Top" FontSize="13" Foreground="#B6CEDB">PS5 Pro 是画质预设。模拟机型使用 Xbox Series X 或 S。</TextBlock>
      <Border Height="1" Background="#294153" VerticalAlignment="Top" Margin="0,88,0,0"/>

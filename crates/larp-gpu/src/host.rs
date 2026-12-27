@@ -21851,18 +21851,19 @@ impl Meter {
         let fg_state = if crate::slfg::live() {
             crate::slfg::flight_fg_state()
         } else if crate::xefg::presents() {
-            larp_core::flight::encode_fg_state(3, true, 1, true, 0)
+            let shown = crate::xefg::shown_each();
+            larp_core::flight::encode_fg_state(3, crate::xefg::on() && shown > 1, shown.saturating_sub(1).min(15) as u8, true, 0)
         } else if crate::dlssfg::asked_count() > 0 {
             larp_core::flight::encode_fg_state(2, true, crate::dlssfg::asked_count().min(15) as u8, true, 0)
         } else {
             0
         };
-        larp_core::flight::on_present_end(now, frame_draws, pso_delta, rt_delta, fg_state);
         {
             static PREV_SUB_GPU_WAIT_US: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
             static PREV_CARD_IDLE_US: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
             let wait_now = TOTAL_SUBMISSION_GPU_WAIT_US.load(Ordering::Relaxed);
             let wait_delta = wait_now.saturating_sub(PREV_SUB_GPU_WAIT_US.swap(wait_now, Ordering::Relaxed));
+            larp_core::flight::on_present_end_with_wait(now, frame_draws, pso_delta, rt_delta, fg_state, wait_delta);
             let idle_now = TOTAL_CARD_IDLE_US.load(Ordering::Relaxed);
             let idle_delta = idle_now.saturating_sub(PREV_CARD_IDLE_US.swap(idle_now, Ordering::Relaxed));
             if interval_us > 0 && crate::pipeline::making() == 0 {
