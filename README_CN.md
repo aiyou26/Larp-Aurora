@@ -2,7 +2,7 @@
 
 **Windows x64 · Direct3D 12 · 作者 Aiyou**　[English](README.md)
 
-Larp-Aurora 在 Windows 上运行受支持的 Xbox Series GDK 游戏，负责着色器转换、图形资源管理，并提供便携启动器和游戏内设置。基于 [LarpMoreBetter-0.8.1](https://github.com/larp-more-better/larp-more-better/tree/82a3657af3d76bd4daaa305663344a59ff32d8b5)，由 Aiyou 于 2026 年 12 月 27 日修改。
+Larp-Aurora 在 Windows 上运行受支持的 Xbox Series GDK 游戏，负责着色器转换、图形资源管理，并提供便携启动器和游戏内设置。基于 [LarpMoreBetter-0.8.1](https://github.com/larp-more-better/larp-more-better/tree/82a3657af3d76bd4daaa305663344a59ff32d8b5)。
 
 ## 本项目不包含任何专有游戏文件或受版权保护的游戏资源。你必须自行提供合法拥有的 Xbox Series (GDK) 游戏目录。
 
