@@ -606,12 +606,12 @@ enum PadConnection {
 
 type Rumbler = Box<dyn FnMut(usize, u16, u16) + Send>;
 
-fn fallback(keys: &[KeyState], seat: mouse::SeatContext) -> PadState {
+fn fallback(keys: &[KeyState], seat: mouse::SeatContext, scoped: &mut u32) -> PadState {
     if mouse::live_disabled_by_user() {
         return PadState::default();
     }
     if mouse::mnk_enabled() {
-        return mouse::mnk_pad(keys, seat);
+        return mouse::mnk_scoped(keys, seat, scoped);
     }
     let on = |vk: u8| {
         if keys.iter().any(|k| k.virtual_key == vk) {
@@ -1326,7 +1326,8 @@ impl State {
         } else {
             mouse::SeatContext::default()
         };
-        let typed = if mapped { fallback(&keys, seat) } else { PadState::default() };
+        let mut scoped = 0;
+        let typed = if mapped { fallback(&keys, seat, &mut scoped) } else { PadState::default() };
         // Keep #48 duplicate-action stripping active for standard LMB KB+M,
         // but yield completely when TrueKeys is active so E/Tab/F/etc. reach
         // the title keyboard just like v0.5.0 (#117).
@@ -1358,7 +1359,9 @@ impl State {
                 // interface, a virtual copy of a pad), and with one listed the
                 // stand-in is gone, so a title waiting on "its" pad (at its
                 // start screen) never heard the keyboard.
-                let keys = self.taps[slot].poll(typed, capture, now);
+                // A physical pad direction wins over a concurrent wheel zoom.
+                let (typed, scope) = mouse::respect_pad_direction(typed, scoped, pad.buttons);
+                let keys = self.taps[slot].poll_scoped(typed, capture, now, scope);
                 with_keys(pad, &keys)
             };
             self.update(devices, slot, Some(Value::Pad(pad)), now, &mut events);

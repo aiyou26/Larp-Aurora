@@ -68,13 +68,6 @@ static WANTED: AtomicBool = AtomicBool::new(false);
 static INSTALLED: AtomicBool = AtomicBool::new(false);
 static OPEN: AtomicBool = AtomicBool::new(false);
 // Settings callbacks may already hold STATE through the F10 input path.
-use larp_ingame_ui::paint::PageHint;
-static REQUESTED_PAGE_HINT: AtomicU8 = AtomicU8::new(u8::MAX);
-
-pub fn set_page_hint(hint: PageHint) {
-    REQUESTED_PAGE_HINT.store(hint as u8, Release);
-}
-
 static REQUESTED_HUD: AtomicU8 = AtomicU8::new(u8::MAX);
 static REQUESTED_HUD_HIDDEN: AtomicU8 = AtomicU8::new(u8::MAX);
 static REQUESTED_HUD_STYLE: AtomicU8 = AtomicU8::new(u8::MAX);
@@ -425,7 +418,6 @@ pub(crate) fn bundle_view() -> Option<(Settings, DisplayInfo, PerfStats)> {
 /// presses it hands back to the game.
 pub fn tick() -> Replays {
     if !TICK_ACTIVE.load(Acquire)
-        && REQUESTED_PAGE_HINT.load(Acquire) == u8::MAX
         && REQUESTED_HUD.load(Acquire) == u8::MAX
         && REQUESTED_HUD_HIDDEN.load(Acquire) == u8::MAX
         && REQUESTED_HUD_STYLE.load(Acquire) == u8::MAX
@@ -440,14 +432,6 @@ pub fn tick() -> Replays {
         return Replays::default();
     };
     let t = now();
-    let hint = REQUESTED_PAGE_HINT.swap(u8::MAX, Acquire);
-    if hint != u8::MAX {
-        o.shell.set_page_hint(match hint {
-            n if n == PageHint::Weapons as u8 => PageHint::Weapons,
-            n if n == PageHint::Vehicle as u8 => PageHint::Vehicle,
-            _ => PageHint::Off,
-        });
-    }
     let mode = REQUESTED_HUD.swap(u8::MAX, Acquire);
     if mode != u8::MAX {
         o.shell.set_hud_mode(u16::from(mode), t);

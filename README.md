@@ -1,10 +1,17 @@
-# Larp-Aurora V0.3
+# Larp-Aurora V0.4
 
 **Windows x64 · Direct3D 12 · by Aiyou**　[简体中文](README_CN.md)
 
 Larp-Aurora runs supported Xbox Series GDK titles on Windows. It translates shaders, manages graphics resources and provides a portable launcher with in-game settings. Based on [LarpMoreBetter-0.8.1](https://github.com/larp-more-better/larp-more-better/tree/82a3657af3d76bd4daaa305663344a59ff32d8b5), modified by Aiyou on 2026-12-27.
 
 ## No proprietary title files or copyrighted game assets are included. You must supply your own legally owned Xbox Series (GDK) title directory.
+
+## What’s new in V0.4
+
+- With Classic PC, hold Tab until the weapon wheel opens. Scroll to cycle weapons or tap Q to switch to items. In a car, hold Q and scroll to change pages. The side icons now show scroll up and down. Q remains visible at the top of the weapon wheel.
+- On foot, hold the right mouse button and scroll to zoom with binoculars or a scope. This sends D-pad up and down. Physical direction inputs take priority. Only the combined Up/Down icon changes during aim. Other aiming screens that use the same icon may also show the wheel.
+- Pending presses clear when the wheel closes so releasing Tab before Q does not open a vehicle menu or fire an aircraft weapon.
+- Removed the green bars for weapons, vehicle paging and zoom. The wheel icons scale with the native HUD. Releasing the key or leaving the scene restores the regular icons. If a wheel icon is unavailable, the original device prompt stays in place.
 
 ## What’s new in V0.3
 
@@ -45,7 +52,7 @@ File recognition and launch parameters were tested with simulated installations.
 
 - **F9** cycles through the left card, centered single line and hidden state in the modern HUD's Follow F9 mode. Milliseconds are frame intervals. They do not measure input latency.
 - **F10** opens settings. Check the restart indicator when changing rendering options.
-- **Tab + mouse wheel** cycles weapons in the Classic PC preset. Hold Tab on foot or while driving until the wheel appears, then scroll up or down. The mouse buttons still work on foot. Release Tab to restore normal scrolling. A short hint at the bottom of the screen remains available even with F9 off.
+- **Tab + mouse wheel** cycles weapons in the Classic PC preset. Hold Tab on foot or while driving until the wheel appears, then scroll up or down. The mouse buttons still work on foot. Release Tab to restore normal scrolling. Tap Q while the wheel is open to switch to items.
 - **Left Alt** maps to D-pad right. **V** changes the view. While driving, hold **Q** for D-pad left and turn the wheel to change pages. Release **Q** to restore normal controls. In aircraft, **A/D** control yaw and **Numpad 4/6** control roll. In the pilot seat **Tab** sends LB and left click sends RB. A dedicated radar lock binding is unconfirmed. With diagnostics enabled, search the engine log for `Aurora pilot input`.
 
 ## Performance sample

@@ -19,7 +19,7 @@ use larp_loader::{LoadedImage, SlotError};
 
 use super::{
     Exported, HookOffsets, ICON_CLASS, LIVE_PLATFORM, LOOK_MARKERS, LOOK_PROBE, Refusal, Style,
-    font::Fonts, icon_class, icon_number, with_alternates,
+    font::Fonts, icon_class, icon_number, wheel, with_alternates,
 };
 
 /// The size of the buffer a string's text is read into: text of 511 bytes
@@ -726,6 +726,21 @@ unsafe extern "system" fn class_lookup(vm: usize, domain: usize, out: *mut u32, 
     let original: ClassLookup = unsafe { std::mem::transmute(CLASS_LOOKUP.load(Ordering::Acquire)) };
     let asked = (!out.is_null() && !name.is_null() && len > 0 && len <= 256)
         .then(|| unsafe { std::slice::from_raw_parts(name, len as usize) });
+    // Only the five scroll-capable classes issue these probes. A missing
+    // scroll marker falls through to the current ordinary device marker.
+    let mut asked = asked;
+    if let Some(name) = asked.filter(|n| n.starts_with(b"larp_look.W"))
+        && let Some(icon) = wheel::ICONS.iter().find(|icon| icon.probe == name)
+    {
+        if wheel::active(icon) && pick() == Some(Style::KeyCaps) {
+            let marker = wheel::MARKER;
+            unsafe { original(vm, domain, out, marker.as_ptr(), marker.len() as u32) };
+            if unsafe { holds_object(out) } {
+                return;
+            }
+        }
+        asked = Some(LOOK_PROBE);
+    }
     if let Some(alternate) = asked.and_then(redirected) {
         unsafe { original(vm, domain, out, alternate.as_ptr(), alternate.len() as u32) };
         if unsafe { holds_object(out) } {
@@ -903,6 +918,7 @@ mod tests {
     }
 
     static WANTED: AtomicU8 = AtomicU8::new(1);
+    static LOOKUP_TEST: Mutex<()> = Mutex::new(());
 
     fn want(style: Option<Style>) {
         let code = match style {
@@ -916,6 +932,7 @@ mod tests {
 
     #[test]
     fn a_movie_loaded_by_name_is_answered_with_the_redrawn_copy_of_what_the_store_holds() {
+        let _guard = LOOKUP_TEST.lock().unwrap();
         assert!(
             TITLE
                 .set(Title {
@@ -1020,7 +1037,7 @@ mod tests {
 
     unsafe extern "system" fn stand_in(_vm: usize, _domain: usize, out: *mut u32, name: *const u8, len: u32) {
         let name = unsafe { std::slice::from_raw_parts(name, len as usize) }.to_vec();
-        let ours = LOOK_MARKERS.contains(&&*name);
+        let ours = LOOK_MARKERS.contains(&&*name) || name == super::wheel::MARKER;
         ASKED.lock().unwrap().push(name);
         let answer = match (ours, ALTERNATE_ANSWER.load(Ordering::Relaxed)) {
             (false, _) => value(VALUE_OBJECT, TITLES_CLASS),
@@ -1033,6 +1050,7 @@ mod tests {
 
     #[test]
     fn a_lookup_of_ours_that_finds_no_class_falls_back_to_the_titles_name() {
+        let _guard = LOOKUP_TEST.lock().unwrap();
         CLASS_LOOKUP.store(stand_in as *const () as usize, Ordering::Release);
         let asked = LOOK_PROBE;
         let object = |out: &[u32; 8]| {
@@ -1055,6 +1073,46 @@ mod tests {
             }
             assert_eq!(object(&out), expected, "answer {answer}");
         }
+    }
+
+    #[test]
+    fn aurora_lookup_is_scoped_and_missing_art_uses_device_glyph() {
+        use super::super::{WheelScene, set_wheel_scene, wheel};
+        let _guard = LOOKUP_TEST.lock().unwrap();
+        CLASS_LOOKUP.store(stand_in as *const () as usize, Ordering::Release);
+        let query = |name: &[u8]| {
+            ASKED.lock().unwrap().clear();
+            let mut out = [0u32; 8];
+            unsafe { class_lookup(0, 0, out.as_mut_ptr(), name.as_ptr(), name.len() as u32) };
+            ASKED.lock().unwrap().clone()
+        };
+        want(Some(Style::KeyCaps));
+        ALTERNATE_ANSWER.store(0, Ordering::Relaxed);
+        for (scene, numbers) in [
+            (WheelScene::Weapons, &[35, 37][..]),
+            (WheelScene::Vehicle, &[34, 36][..]),
+            (WheelScene::Zoom, &[10][..]),
+            (WheelScene::Off, &[][..]),
+        ] {
+            set_wheel_scene(scene);
+            for icon in &wheel::ICONS {
+                let expected = if numbers.contains(&icon.number) { wheel::MARKER } else { LOOK_MARKERS[1] };
+                assert_eq!(query(icon.probe), [expected]);
+            }
+            assert_eq!(query(LOOK_PROBE), [LOOK_MARKERS[1]]);
+        }
+        set_wheel_scene(WheelScene::Zoom);
+        ALTERNATE_ANSWER.store(1, Ordering::Relaxed);
+        assert_eq!(query(b"larp_look.W10")[..2], [wheel::MARKER, LOOK_MARKERS[1]]);
+        ALTERNATE_ANSWER.store(0, Ordering::Relaxed);
+        assert_eq!(query(b"larp_look.W10"), [wheel::MARKER]);
+        if CHOICE.get().is_some() {
+            want(Some(Style::PlayStation));
+            assert_eq!(query(b"larp_look.W10"), [LOOK_MARKERS[2]]);
+            want(Some(Style::KeyCaps));
+        }
+        set_wheel_scene(WheelScene::Off);
+        assert_eq!(query(b"larp_look.W10"), [LOOK_MARKERS[1]]);
     }
 
     #[test]

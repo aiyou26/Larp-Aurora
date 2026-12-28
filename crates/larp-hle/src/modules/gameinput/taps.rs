@@ -8,6 +8,7 @@ use super::PadState;
 pub(super) struct Taps {
     previous: u16,
     pending: u16,
+    scoped: u16,
     expires: [u64; 16],
 }
 
@@ -21,6 +22,22 @@ fn partial_triggers(p: PadState) -> u16 {
 }
 
 impl Taps {
+    // An unread menu RB must never be delivered as aircraft fire after
+    // closing Tab. Preserve independent buttons and new physical presses.
+    pub(super) fn poll_scoped(&mut self, keys: PadState, active: bool, now: u64, scope: u32) -> PadState {
+        let scope = if active { scope as u16 } else { 0 };
+        let changed = if scope == self.scoped { 0 } else { self.scoped | scope };
+        self.scoped = scope;
+        self.pending &= !changed;
+        // A new physical arrow or a reversed zoom pulse supersedes any
+        // unread direction while aiming, even across slow title frames.
+        if scope == super::mouse::ZOOM_DPAD as u16 && keys.buttons & u32::from(scope) != 0 {
+            self.pending &= !(scope & !(keys.buttons as u16));
+        }
+        self.previous &= !changed;
+        self.poll(keys, active, now)
+    }
+
     pub(super) fn poll(&mut self, mut keys: PadState, active: bool, now: u64) -> PadState {
         if !active {
             self.previous = 0;

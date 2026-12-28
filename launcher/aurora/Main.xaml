@@ -139,7 +139,7 @@
      <StackPanel><TextBlock FontSize="25" FontWeight="Bold">按键指南</TextBlock><TextBlock Margin="0,8,0,0" Foreground="#9BB7C9">经典 PC 预设   /   驾驶与飞行需识别 1.0.2.1 版本及驾驶席。小键盘请开启 Num Lock。</TextBlock></StackPanel>
      <Button Name="Back" HorizontalAlignment="Right" VerticalAlignment="Top" Content="返回   Esc"/>
      <UniformGrid Rows="1" Columns="3" Margin="0,84,0,38" Name="Columns"/>
-     <TextBlock VerticalAlignment="Bottom" Foreground="#ABC7D4" FontSize="13">左 Alt 同方向键右    ·    驾驶按住 Q 用滚轮翻页，松开恢复    ·    V 视角    ·    M 地图    ·    F10 设置    ·    F9 性能</TextBlock>
+     <TextBlock VerticalAlignment="Bottom" Foreground="#ABC7D4" FontSize="13">Tab 轮盘内短按 Q 切换物品   ·   狙击 / 望远镜变焦：右键 + 滚轮   ·   左 Alt 同方向键右   ·   V 视角   ·   M 地图   ·   F10 设置   ·   F9 性能</TextBlock>
     </Grid>
    </Border>
   </Grid>

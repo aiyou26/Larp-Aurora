@@ -137,18 +137,8 @@ pub fn restart_banner_lines(n: u32) -> (Line<64>, &'static str) {
     (head, "Keep playing or Restart later")
 }
 
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
-#[repr(u8)]
-pub enum PageHint {
-    #[default]
-    Off,
-    Weapons,
-    Vehicle,
-}
-
 #[derive(Clone, Copy, Debug)]
 pub struct View {
-    pub page_hint: PageHint,
     pub t: f64,
     pub reduce_motion: bool,
     pub settings: Settings,
@@ -234,27 +224,6 @@ fn lerp(a: f32, b: f32, t: f32) -> f32 {
     a + (b - a) * t
 }
 
-// Game trigger glyphs are shared with aim/fire. Only add a cue while paging.
-fn page_hint(p: &mut Painter, hint: PageHint) {
-    let (key, label) = match (hint, p.is_localized()) {
-        (PageHint::Weapons, true) => ("Tab", if p.localized("aurora.locale") == "zh-TW" { "滾輪上 / 下   ·   切換武器" } else { "滚轮上 / 下   ·   切换武器" }),
-        (PageHint::Weapons, false) => ("Tab", "Scroll up / down   ·   Cycle weapons"),
-        (PageHint::Vehicle, true) => ("Q", if p.localized("aurora.locale") == "zh-TW" { "滾輪上 / 下   ·   載具選單翻頁" } else { "滚轮上 / 下   ·   载具菜单翻页" }),
-        (PageHint::Vehicle, false) => ("Q", "Scroll up / down   ·   Change page"),
-        _ => return,
-    };
-    let key_w = p.measure(key, ty::LABEL, false) + 18.0;
-    let w = key_w + 36.0 + p.measure(label, ty::CAPTION, false);
-    if w > p.full_w() - 16.0 { return; }
-    let r = Rect::new((p.full_w() - w) * 0.5, p.full_h() * 0.915 - 18.0, w, 36.0);
-    p.glass(r, Rgba::hex(0x091723).with_alpha(232), [18.0; 4], 0.0);
-    p.border(r, AURORA[0].with_alpha(104), 1.0, 18.0, None);
-    let cap = Rect::new(r.x + 7.0, r.y + 6.0, key_w, 24.0);
-    p.rect(cap, AURORA[0].with_alpha(38), 10.0);
-    p.text_center(key, cap.x + key_w * 0.5, r.y + 23.0, ty::LABEL, AURORA[0]);
-    p.text(label, r.x + key_w + 17.0, r.y + 23.0, ty::CAPTION, vd::TEXT_PRIMARY, false);
-}
-
 pub fn overlay(p: &mut Painter, v: &View) {
     overlay_with_achievements(p, v, None);
 }
@@ -282,12 +251,8 @@ pub fn overlay_with_achievements(
         hud(p, v);
     }
     let has_ach_toast = v.ach_toast.is_some() && v.ach_toast_level > VISIBLE;
-    let show_pages = v.page_hint != PageHint::Off && v.sheet <= VISIBLE && boot.is_none();
-    if v.hint > VISIBLE || v.notice > VISIBLE || has_ach_toast || banner.is_some() || show_pages {
+    if v.hint > VISIBLE || v.notice > VISIBLE || has_ach_toast || banner.is_some() {
         p.begin_slot(SLOT_TOP);
-        if show_pages {
-            page_hint(p, v.page_hint);
-        }
         if let Some(w) = banner {
             prewarm::paint_banner(p, &w);
         }

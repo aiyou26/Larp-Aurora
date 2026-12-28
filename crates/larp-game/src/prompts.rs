@@ -27,6 +27,9 @@ mod font;
 pub mod hook;
 mod playstation;
 mod steam;
+mod wheel;
+
+pub use wheel::{WheelScene, set_wheel_scene};
 
 /// What the icon movie's button pictures become.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -589,11 +592,11 @@ pub(crate) struct Exported {
     pub(crate) numbers: u64,
 }
 
-fn live_classes(abc: &mut Abc, numbers: &[(u32, [Vec<u8>; LOOKS.len()])]) -> Option<()> {
+fn live_classes(abc: &mut Abc, numbers: &[(u32, [Vec<u8>; LOOKS.len()])], scroll: u64) -> Option<()> {
     let object = abc.ancestry(&SPRITE_ASSET_ANCESTRY[..1]);
-    let sprite = abc.ancestry(&SPRITE_ASSET_ANCESTRY[..6]);
     let markers: Vec<u32> = LOOK_MARKERS
         .iter()
+        .chain((scroll != 0).then_some(&wheel::MARKER))
         .map(|marker| abc.class_name(marker))
         .collect::<Option<_>>()?;
     for &marker in &markers {
@@ -605,10 +608,44 @@ fn live_classes(abc: &mut Abc, numbers: &[(u32, [Vec<u8>; LOOKS.len()])]) -> Opt
         };
         abc.class(marker, &object, constructor, &[], Vec::new())?;
     }
-    let base = abc.class_name(LIVE_BASE)?;
-    let slots = std::array::from_fn::<_, { LOOKS.len() }, _>(|index| {
-        abc.qname(b"", format!("larpLook{index}").as_bytes())
-    });
+    // Ordinary icons keep their four children and the shared device probe.
+    // Only the five page/zoom icons get an extra sprite and a scoped probe.
+    let ordinary = live_base(abc, LIVE_BASE, LOOK_PROBE, &markers[..LOOKS.len()])?;
+    for (number, classes) in numbers {
+        let name = abc.class_name(&icon_class(LIVE_PLATFORM, *number))?;
+        let mut code = Code::new().getlocal(0).pushscope().getlocal(0);
+        for class in classes {
+            code = code.getlex(abc.class_name(class)?);
+        }
+        let mut ancestry = abc.ancestry(&SPRITE_ASSET_ANCESTRY[..6]);
+        let mut count = LOOKS.len() as u32;
+        let base = if scroll & (1 << number) != 0 {
+            let icon = wheel::ICONS.iter().find(|icon| icon.number == *number)?;
+            code = code.getlex(abc.class_name(&icon_class(wheel::PLATFORM, *number))?);
+            count += 1;
+            let base = format!("larp_live.ScrollIcon{number}");
+            live_base(abc, base.as_bytes(), icon.probe, &markers)?
+        } else {
+            ordinary
+        };
+        ancestry.push(base);
+        let constructor = Body {
+            parameters: 0,
+            max_stack: count + 1,
+            locals: 1,
+            code: code.constructsuper(count).returnvoid(),
+        };
+        abc.class(name, &ancestry, constructor, &[], Vec::new())?;
+    }
+    Some(())
+}
+
+fn live_base(abc: &mut Abc, name: &[u8], query: &[u8], markers: &[u32]) -> Option<u32> {
+    let sprite = abc.ancestry(&SPRITE_ASSET_ANCESTRY[..6]);
+    let base = abc.class_name(name)?;
+    let slots: Vec<_> = (0..markers.len())
+        .map(|index| abc.qname(b"", format!("larpLook{index}").as_bytes()))
+        .collect();
     let frame = abc.qname(b"", b"larpFrame");
     let add_child = abc.qname(b"", b"addChild");
     let add_listener = abc.qname(b"", b"addEventListener");
@@ -616,7 +653,7 @@ fn live_classes(abc: &mut Abc, numbers: &[(u32, [Vec<u8>; LOOKS.len()])]) -> Opt
     let domain = abc.qname(b"flash.system", b"ApplicationDomain");
     let current_domain = abc.qname(b"", b"currentDomain");
     let get_definition = abc.qname(b"", b"getDefinition");
-    let probe = abc.string(LOOK_PROBE);
+    let probe = abc.string(query);
     let visible = abc.qname(b"", b"visible");
 
     let mut code = Code::new().getlocal(0).pushscope().getlocal(0).constructsuper(0);
@@ -640,9 +677,9 @@ fn live_classes(abc: &mut Abc, numbers: &[(u32, [Vec<u8>; LOOKS.len()])]) -> Opt
         .callpropvoid(frame, 1)
         .returnvoid();
     let constructor = Body {
-        parameters: LOOKS.len() as u32,
+        parameters: slots.len() as u32,
         max_stack: 8,
-        locals: LOOKS.len() as u32 + 1,
+        locals: slots.len() as u32 + 1,
         code,
     };
     let mut code = Code::new()
@@ -653,7 +690,7 @@ fn live_classes(abc: &mut Abc, numbers: &[(u32, [Vec<u8>; LOOKS.len()])]) -> Opt
         .pushstring(probe)
         .callproperty(get_definition, 1)
         .setlocal(2);
-    for look in 1..LOOKS.len() {
+    for look in 1..slots.len() {
         code = code
             .getlocal(0)
             .getproperty(slots[look])
@@ -675,25 +712,7 @@ fn live_classes(abc: &mut Abc, numbers: &[(u32, [Vec<u8>; LOOKS.len()])]) -> Opt
     };
     abc.class(base, &sprite, constructor, &slots, vec![(frame, on_frame)])?;
 
-    let mut live_ancestry = sprite;
-    live_ancestry.push(base);
-    for (number, classes) in numbers {
-        let name = abc.class_name(&icon_class(LIVE_PLATFORM, *number))?;
-        let mut code = Code::new().getlocal(0).pushscope().getlocal(0);
-        for class in classes {
-            let class = abc.class_name(class)?;
-            code = code.getlex(class);
-        }
-        code = code.constructsuper(LOOKS.len() as u32).returnvoid();
-        let constructor = Body {
-            parameters: 0,
-            max_stack: LOOKS.len() as u32 + 1,
-            locals: 1,
-            code,
-        };
-        abc.class(name, &live_ancestry, constructor, &[], Vec::new())?;
-    }
-    Some(())
+    Some(base)
 }
 
 #[cfg_attr(
@@ -709,6 +728,10 @@ pub(crate) fn with_alternates(
         .iter()
         .map(|&(style, bytes)| Ok((style, read_icons(bytes)?)))
         .collect::<Result<_, Refusal>>()?;
+    let art = read.iter().find(|(s, _)| *s == Some(Style::KeyCaps))
+        .and_then(|(_, icons)| wheel::artwork(icons));
+    let artwork = art.as_ref().and_then(|(bytes, mask)| Some((Movie::parse(bytes)?, *mask)));
+    let mut scroll = 0;
     let mut copies = Vec::new();
     let mut exported = Vec::with_capacity(read.len());
     for (style, icons) in &read {
@@ -728,6 +751,13 @@ pub(crate) fn with_alternates(
             }
             let class = icon_class(alternate_platform(*style), number);
             copies.push(gfx::SpriteCopy { from: &icons.movie, sprite, class });
+            if *style == Some(Style::KeyCaps)
+                && let Some((from, mask)) = &artwork
+                && mask & (1 << number) != 0
+            {
+                copies.push(gfx::SpriteCopy { from, sprite, class: icon_class(wheel::PLATFORM, number) });
+                scroll |= 1u64 << number;
+            }
             numbers |= 1 << number;
         }
         exported.push(Exported { style: *style, numbers });
@@ -756,7 +786,7 @@ pub(crate) fn with_alternates(
             (number, LOOKS.map(class))
         })
         .collect();
-    live_classes(&mut abc, &live).ok_or(Refusal::Unreadable)?;
+    live_classes(&mut abc, &live, scroll).ok_or(Refusal::Unreadable)?;
     let abc = abc.do_abc().ok_or(Refusal::Unreadable)?;
     let combined = movie.with_sprite_copies(&copies, &abc).ok_or(Refusal::Unreadable)?;
     Ok((combined, exported))
@@ -1359,6 +1389,27 @@ mod tests {
         assert_eq!(icon_number(b"icon_1a"), None);
         assert_eq!(icon_number(b""), None);
         assert_eq!(icon_number(b"icon_99999999999"), None);
+    }
+
+    #[test]
+    fn aurora_live_scroll_sprites_only_extend_the_five_keyboard_icons() {
+        use larp_formats::gfx::Movie;
+        use super::{Style, icon_class, wheel, with_alternates};
+        let own = super::playstation::tests::title_like();
+        let keys = key_caps(&own, &square).unwrap();
+        let (combined, _) = with_alternates(&own, &[(None, &own), (Some(Style::KeyCaps), &keys)]).unwrap();
+        let movie = Movie::parse(&combined).unwrap();
+        let classes = movie.classes().unwrap();
+        for number in 0..64 {
+            let class = icon_class(wheel::PLATFORM, number);
+            let present = classes.iter().any(|(_, c)| *c == class.as_slice());
+            assert_eq!(present, matches!(number, 10 | 34..=37), "{number}");
+        }
+        for icon in &wheel::ICONS {
+            assert!(combined.windows(icon.probe.len()).any(|s| s == icon.probe));
+        }
+        let (pads, _) = with_alternates(&own, &[(None, &own)]).unwrap();
+        assert!(!pads.windows(wheel::MARKER.len()).any(|s| s == wheel::MARKER));
     }
 
     #[test]
