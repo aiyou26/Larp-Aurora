@@ -2,7 +2,7 @@
 
 **Windows x64 · Direct3D 12 · by Aiyou**　[简体中文](README_CN.md)
 
-Larp-Aurora runs supported Xbox Series GDK titles on Windows. It translates shaders, manages graphics resources and provides a portable launcher with in-game settings. Based on [LarpMoreBetter-0.8.1](https://github.com/larp-more-better/larp-more-better/tree/82a3657af3d76bd4daaa305663344a59ff32d8b5), modified by Aiyou on 2026-12-27.
+Larp-Aurora runs supported Xbox Series GDK titles on Windows. It translates shaders, manages graphics resources and provides a portable launcher with in-game settings. Based on [LarpMoreBetter-0.8.1](https://github.com/larp-more-better/larp-more-better/tree/82a3657af3d76bd4daaa305663344a59ff32d8b5).
 
 ## No proprietary title files or copyrighted game assets are included. You must supply your own legally owned Xbox Series (GDK) title directory.
 
