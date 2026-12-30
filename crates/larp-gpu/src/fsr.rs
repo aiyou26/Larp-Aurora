@@ -225,6 +225,7 @@ impl Drop for Runtime {
 
 /// The FSR side of a context the title made: the runtime's, if it made one.
 pub(crate) struct Context {
+    pub(crate) openrr: Option<Arc<crate::dlss::openrr::Engine>>,
     runtime: Option<Arc<Runtime>>,
 }
 
@@ -293,7 +294,7 @@ pub(crate) fn create(library: ffx::Library, desc: *const u8) -> (Context, u32) {
             "{name}: the title's upscaler context was not made: {why}; its dispatches record nothing and the output \
              keeps what it had"
         );
-        (Context { runtime: None }, if result == ffx::OK { ffx::ERROR } else { result })
+        (Context { runtime: None, openrr: None }, if result == ffx::OK { ffx::ERROR } else { result })
     };
     let Some(api) = ffx::api(library) else { return refused("no FidelityFX runtime", ffx::ERROR) };
     if ffx::device_removed() {
@@ -376,7 +377,12 @@ pub(crate) fn create(library: ffx::Library, desc: *const u8) -> (Context, u32) {
     }
     *RUNNING[library as usize].lock().unwrap_or_else(|e| e.into_inner()) = running;
     let upscaler = Upscaler { handle: context, gap: false };
-    (Context { runtime: Some(Arc::new(Runtime { library, context: Mutex::new(upscaler) })) }, ffx::OK)
+    let openrr = if library == ffx::Library::Amd {
+        crate::dlss::openrr::create(title.max_render, title.max_upscale)
+    } else {
+        None
+    };
+    (Context { openrr, runtime: Some(Arc::new(Runtime { library, context: Mutex::new(upscaler) })) }, ffx::OK)
 }
 
 /// `ffxQuery` on an FSR context: the jitter phase count, jitter offset and
@@ -559,12 +565,31 @@ pub(crate) fn dispatch(ctx: &Context, ctx_flags: u32, desc: *const u8, title_lis
                 d.pre_exposure = pre_exposure;
             }
             crate::barriers::flush(list);
-            let mut context = runtime.context.lock().unwrap_or_else(|e| e.into_inner());
-            result = Some(context.record(title.reset != 0 || force_reset_gen != 0, |handle, reset| {
-                d.reset = u8::from(reset);
-                // SAFETY: the runtime's context, an open host list and live host resources.
-                list.foreign(|| unsafe { (api.dispatch)(handle, &d.header) })
-            }));
+            let rr_reset = ctx.openrr.as_ref().and_then(|engine| {
+                let reset = engine.record(list, crate::dlss::openrr::Inputs {
+                    textures: prepared.host, states: prepared.stated, render: title.render, output: title.upscale,
+                    jitter: title.jitter, mv_scale: title.vectors_scale, planes: title.planes, fov: title.fov,
+                    inverted: ctx_flags & DEPTH_INVERTED != 0, jittered: ctx_flags & MV_JITTERED != 0,
+                    reset: title.reset != 0 || force_reset_gen != 0, sources: (named[2] as usize, named[1] as usize),
+                });
+                if reset.is_none() {
+                    state.after_foreign(list);
+                    crate::barriers::flush(list);
+                }
+                reset
+            });
+            if let Some(reset) = rr_reset {
+                // FSR must start fresh if it takes over after a reconstructed frame.
+                runtime.missed();
+                result = Some((ffx::OK, reset));
+            } else {
+                let mut context = runtime.context.lock().unwrap_or_else(|e| e.into_inner());
+                result = Some(context.record(title.reset != 0 || force_reset_gen != 0, |handle, reset| {
+                    d.reset = u8::from(reset);
+                    // SAFETY: the runtime's context, an open host list and live host resources.
+                    list.foreign(|| unsafe { (api.dispatch)(handle, &d.header) })
+                }));
+            }
         } else {
             runtime.missed();
             SKIPPED.fetch_add(1, Relaxed);
@@ -634,6 +659,9 @@ pub(crate) fn dispatch(ctx: &Context, ctx_flags: u32, desc: *const u8, title_lis
         );
         crate::cardzones::own(list, crate::cardzones::AFTER_UPSCALER);
     });
+    if code != ffx::OK && let Some(engine) = &ctx.openrr {
+        engine.missed();
+    }
     if !ran {
         if let Some(runtime) = &ctx.runtime {
             runtime.missed();

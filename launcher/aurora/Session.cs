@@ -11,7 +11,7 @@ using System.Web.Script.Serialization;
 internal sealed class Session {
     public readonly string Root, Storage, Engine, Config, Progress, Logs;
     public string Game = "";
-    public bool SeriesS, Diagnostics, RedOtter;
+    public bool SeriesS, Diagnostics, RedOtter, OpenRR;
     public string FsrSr="auto", FsrFg="auto";
     static string VersionChoice(string value){return value=="3" || value=="4"?value:"auto";}
     public const string Defaults = "[meta]\r\nschema_version = 1\r\n\r\n[controls]\r\npreset = \"classic\"\r\nbindings_rev = 2\r\nkeyboard_driving = true\r\nkbm_enabled = true\r\nmixed_input = true\r\n";
@@ -69,6 +69,7 @@ internal sealed class Session {
         FsrSr=VersionChoice((string)doc.Element("FsrSr"));
         FsrFg=VersionChoice((string)doc.Element("FsrFg"));
         Diagnostics=(string)doc.Element("Diagnostics")=="1";
+        OpenRR=(string)doc.Element("OpenRR")=="1";
         RedOtter=(string)doc.Element("RedOtter")=="1";
         SeriesS=(string)doc.Element("Console")=="series-s";
     }
@@ -77,7 +78,7 @@ internal sealed class Session {
         Directory.CreateDirectory(Storage);
         string tmp=StateFile+"."+Guid.NewGuid().ToString("N")+".tmp";
         try {
-            new XElement("Aurora",new XElement("Game",Game),new XElement("Diagnostics",Diagnostics?"1":"0"),new XElement("RedOtter",RedOtter?"1":"0"),new XElement("Console",Model),new XElement("FsrSr",FsrSr),new XElement("FsrFg",FsrFg)).Save(tmp);
+            new XElement("Aurora",new XElement("Game",Game),new XElement("Diagnostics",Diagnostics?"1":"0"),new XElement("RedOtter",RedOtter?"1":"0"),new XElement("OpenRR",OpenRR?"1":"0"),new XElement("Console",Model),new XElement("FsrSr",FsrSr),new XElement("FsrFg",FsrFg)).Save(tmp);
             if(File.Exists(StateFile)) File.Replace(tmp,StateFile,null);
             else File.Move(tmp,StateFile);
         } finally { if(File.Exists(tmp)) File.Delete(tmp); }
@@ -164,6 +165,7 @@ internal sealed class Session {
         info.EnvironmentVariables["LARP_FSR_PATH"]=Path.Combine(Root,@"bin\fsr");
         info.EnvironmentVariables["LARP_SDL_PATH"]=Path.Combine(Root,"bin");
         info.EnvironmentVariables["TEMP"]=info.EnvironmentVariables["TMP"]=Path.Combine(cache,"temp");
+        info.EnvironmentVariables["LARP_AURORA_OPENRR"]=OpenRR && new Preferences(Config).Get("graphics","upscaler","fsr")=="fsr"?"1":"0";
         info.EnvironmentVariables["LARP_AURORA_FSR"]="1";
         info.EnvironmentVariables["LARP_AURORA_FSR_SR"]=VersionChoice(FsrSr);
         info.EnvironmentVariables["LARP_AURORA_FSR_FG"]=VersionChoice(FsrFg);

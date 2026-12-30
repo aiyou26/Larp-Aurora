@@ -58,6 +58,8 @@ use crate::object::This;
 
 #[path = "dlss/mask_combine.rs"]
 mod mask_combine;
+pub(crate) mod openrr;
+pub use openrr::{active as openrr_active, hotkey as openrr_hotkey};
 
 /// The title's upscaler is answered by DLSS or FSR where the host has one
 /// (checked when the title loads; with neither, the title keeps its own).
@@ -483,12 +485,12 @@ pub(crate) fn rr_requested() -> bool {
 /// Used by `poolheap` so full-res RGBA8 RT targets stay unpooled (`pooled == false`) even when
 /// booted in SR and switched to RR mid-session without restart.
 pub(crate) fn rr_capable() -> bool {
-    rr_requested() || NGX.get().is_some_and(|ngx| ngx.rr)
+    rr_requested() || NGX.get().is_some_and(|ngx| ngx.rr) || openrr::requested()
 }
 
 /// Whether DLSS Ray Reconstruction is actively denoising this run (G-buffer watched and not broken).
 pub fn rr_active() -> bool {
-    crate::gbuffer::watching() && !RR_BROKEN.load(Relaxed)
+    crate::gbuffer::watching() && !RR_BROKEN.load(Relaxed) && !openrr::paused()
 }
 
 /// Whether a Ray Reconstruction call has failed at any point in this boot, which a later frame reset does not forget.
@@ -499,7 +501,7 @@ pub(crate) fn rr_broken() -> bool {
 /// Whether Ray Reconstruction is denoising the frames right now: [`rr_active`], and not held in a
 /// sustained Super Resolution fallback, so the title's own reflection denoisers can stand in.
 pub fn rr_denoising() -> bool {
-    rr_active() && RR_DENOISING.load(Relaxed)
+    rr_active() && if openrr::requested() { openrr_active() } else { RR_DENOISING.load(Relaxed) }
 }
 
 const RR_STOCK_AFTER_FALLBACKS: u32 = 4;
@@ -2391,7 +2393,8 @@ pub extern "system" fn create_context(context: *mut *mut c_void, desc: *const u8
     if ctx.fsr.is_none() && ctx.xess.is_none() {
         crate::sharpen::prewarm_in_background(ctx.flags & FFX_HDR != 0);
     }
-    if ctx.rr {
+    let needs_guides = ctx.rr || ctx.fsr.as_ref().is_some_and(|fsr| fsr.openrr.is_some());
+    if needs_guides {
         crate::rrdecode::prepare();
     }
     tracing::info!(
@@ -2417,7 +2420,7 @@ pub extern "system" fn create_context(context: *mut *mut c_void, desc: *const u8
         }
     }
     let raw = std::sync::Arc::into_raw(std::sync::Arc::new(ctx));
-    register_live_context(raw as usize, max_render, max_upscale, upscaler == DLSS_RR);
+    register_live_context(raw as usize, max_render, max_upscale, needs_guides);
     // SAFETY: the title's slot for the context.
     unsafe { context.write(raw.cast_mut().cast()) };
     code

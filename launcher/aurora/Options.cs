@@ -98,13 +98,44 @@ internal sealed partial class Aurora {
     string Current(string id,string section,string key,string fallback){
         return Choice(id)==""?prefs.Get(section,key,fallback):Choice(id);
     }
+    CheckBox Rr {get{return UI<CheckBox>("OpenRR");}}
+    internal static bool SupportedModel(string path){
+        if(!File.Exists(path))return false;
+        var v=System.Diagnostics.FileVersionInfo.GetVersionInfo(path);
+        if(v.FileMajorPart!=310)return false;
+        return v.FileMinorPart==7 && v.FileBuildPart==128 ||
+            v.FileMinorPart==9 && (v.FileBuildPart==0 || v.FileBuildPart==1 || v.FileBuildPart==16);
+    }
+    bool ChooseModel(){
+        string file=Path.Combine(session.Root,@"bin\openrr\nvngx_dlssd.dll");
+        if(SupportedModel(file) || (!File.Exists(file) && SupportedModel(Path.Combine(session.Root,@"bin\dlss\nvngx_dlssd.dll"))))return true;
+        var picker=new Microsoft.Win32.OpenFileDialog {
+            Title=T("导入自备的 nvngx_dlssd.dll（310.7.128、310.9.0、310.9.1 或 310.9.16）"),
+            Filter="nvngx_dlssd.dll|nvngx_dlssd.dll",CheckFileExists=true
+        };
+        if(picker.ShowDialog(Window)!=true)return false;
+        if(!SupportedModel(picker.FileName) || !String.Equals(Path.GetFileName(picker.FileName),"nvngx_dlssd.dll",StringComparison.OrdinalIgnoreCase))
+            throw new InvalidDataException(T("不支持此文件，请选择兼容版本的 nvngx_dlssd.dll。"));
+        if(File.Exists(file) && MessageBox.Show(Window,T("替换便携目录中的旧文件？")+"\n"+file,"OpenRR",
+                MessageBoxButton.YesNo,MessageBoxImage.Question)!=MessageBoxResult.Yes)return false;
+        Directory.CreateDirectory(Path.GetDirectoryName(file));
+        string tmp=file+"."+Guid.NewGuid().ToString("N")+".tmp";
+        try{
+            File.Copy(picker.FileName,tmp);
+            if(File.Exists(file))File.Replace(tmp,file,null);
+            else File.Move(tmp,file);
+        }finally{if(File.Exists(tmp))File.Delete(tmp);}
+        return true;
+    }
     void Availability(){
+        Rr.IsEnabled=GraphicsOptions.Backend(Choice("Upscaler"))=="fsr";
+        if(!Rr.IsEnabled)Rr.IsChecked=false;
         bool off=Choice("Upscaler")=="off";
         Box("Quality").IsEnabled=!off;
         if(off && Choice("Multiplier")!="off"){Pick("Multiplier","off");fgChanged=true;}
         Box("Frames").IsEnabled=!off;
         Box("Multiplier").IsEnabled=!off && Choice("Frames")!="off";
-        Text("Advice").Text=off?T("启用超分后可开启帧生成，原生模式保留输出分辨率。"):
+        Text("Advice").Text=Rr.IsChecked==true?T("OpenRR 接管重建和超分。预热或不可用时使用 FSR，按 F9 查看实际状态。"):off?T("启用超分后可开启帧生成，原生模式保留输出分辨率。"):
             Choice("Frames")=="mvfg"?T("MVFG 使用运动矢量生成中间帧。高倍数可能增加延迟和画面瑕疵。"):
             GraphicsOptions.MaxFactor(Choice("Frames"))==2?T("当前设备与引擎支持 2×。选择 MVFG 可使用更高倍数。"):
             Choice("Profile")=="ps5_pro"?T("PS5 Pro 使用高质量纹理、反射和水面。保存后可在首页确认。"):
@@ -116,7 +147,7 @@ internal sealed partial class Aurora {
     Action undoSelection;
     void Remember(){
         var values=Array.ConvertAll(Fields,id=>Choice(id));
-        bool fg=fgChanged,quality=qualityChanged,profile=profileChanged;
+        bool fg=fgChanged,quality=qualityChanged,profile=profileChanged,rr=Rr.IsChecked==true;
         undoSelection=delegate{
             loading=true;
             try{
@@ -124,6 +155,7 @@ internal sealed partial class Aurora {
                     if(Fields[i]=="Multiplier")Factors(values[i],false);
                     else Pick(Fields[i],values[i]);
                 }
+                Rr.IsChecked=rr;
                 fgChanged=fg;qualityChanged=quality;profileChanged=profile;
                 Availability();
             }finally{loading=false;}
@@ -134,6 +166,7 @@ internal sealed partial class Aurora {
             string up=Choice("Upscaler");
             string fg=up=="off" || Choice("Multiplier")=="off"?"off":GraphicsOptions.Backend(Choice("Frames"));
             var optional=GraphicsOptions.Needed(up,fg);
+            if(Rr.IsChecked==true)optional.Add("OpenNrRrRuntime.dll");
             if(up!="off"){
                 var missing=CheckParts(session.Root,optional);
                 if(missing.Count>0){PromptParts(missing);return;}
@@ -143,6 +176,15 @@ internal sealed partial class Aurora {
     }
     void InitSettings(){
         Collect(Window);
+        Rr.Checked+=delegate{
+            if(loading || !editing)return;
+            try{
+                if(!ChooseModel()){undoSelection();return;}
+                Availability();
+                CheckDraft();
+            }catch(Exception ex){undoSelection();Error(ex);}
+        };
+        Rr.Unchecked+=delegate{if(!loading && editing){Availability();Remember();}};
         UI<CheckBox>("RedOtter").Checked+=delegate{UpdatePluginNote();};
         UI<CheckBox>("RedOtter").Unchecked+=delegate{UpdatePluginNote();};
         ReadLanguage();
@@ -154,6 +196,7 @@ internal sealed partial class Aurora {
                 foreach(string field in Fields)Box(field).Items.Clear();
                 UI<CheckBox>("Diagnostics").IsChecked=session.Diagnostics;
                 UI<CheckBox>("RedOtter").IsChecked=session.RedOtter;
+                Rr.IsChecked=session.OpenRR;
                 profileChanged=qualityChanged=fgChanged=false;
                 Populate();
                 editing=true;
@@ -220,13 +263,14 @@ internal sealed partial class Aurora {
         prefs.Raw("graphics","motion_blur",Choice("Blur"));
         prefs.Raw("graphics","depth_of_field",Choice("Dof"));
         prefs.Save();
-        bool oldDiag=session.Diagnostics,oldPlugin=session.RedOtter;
+        bool oldDiag=session.Diagnostics,oldPlugin=session.RedOtter,oldRr=session.OpenRR;
+        session.OpenRR=Rr.IsChecked==true && up=="fsr";
         session.Diagnostics=UI<CheckBox>("Diagnostics").IsChecked==true;
         session.RedOtter=UI<CheckBox>("RedOtter").IsChecked==true;
         string oldSr=session.FsrSr,oldFg=session.FsrFg;
         session.FsrSr=GraphicsOptions.Major(sr);
         session.FsrFg=GraphicsOptions.Major(choice);
-        try{session.Save();}catch{session.Diagnostics=oldDiag;session.RedOtter=oldPlugin;session.FsrSr=oldSr;session.FsrFg=oldFg;throw;}
+        try{session.Save();}catch{session.OpenRR=oldRr;session.Diagnostics=oldDiag;session.RedOtter=oldPlugin;session.FsrSr=oldSr;session.FsrFg=oldFg;throw;}
         HideOptions();
         if(needsSetup)ShowSetup();
     }

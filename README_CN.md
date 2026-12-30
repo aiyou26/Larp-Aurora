@@ -1,10 +1,20 @@
-# Larp-Aurora V0.4
+# Larp-Aurora V0.6
 
 **Windows x64 · Direct3D 12 · 作者 Aiyou**　[English](README.md)
 
 Larp-Aurora 在 Windows 上运行受支持的 Xbox Series GDK 游戏，负责着色器转换、图形资源管理，并提供便携启动器和游戏内设置。基于 [LarpMoreBetter-0.8.1](https://github.com/larp-more-better/larp-more-better/tree/82a3657af3d76bd4daaa305663344a59ff32d8b5)。
 
 ## 本项目不包含任何专有游戏文件或受版权保护的游戏资源。你必须自行提供合法拥有的 Xbox Series (GDK) 游戏目录。
+
+## OpenRR 光线重建（实验性）
+
+1. 目标设备为 Radeon RX 9000 系列，建议使用 Adrenalin 26.11.2 或更新驱动。进入启动设置，选择 **FSR、质量**，勾选 **OpenRR 光线重建**，首次验证时建议关闭帧生成。此项默认关闭，保存后重启游戏生效。
+2. 请使用自己有权使用的 `nvngx_dlssd.dll`，支持 310.7.128、310.9.0、310.9.1、310.9.16。启动器先检查 `bin/openrr/` 和 `bin/dlss/`，缺少时提示本地导入。确认下载 [OpenRR 0.2.4 运行库](https://github.com/OpenNeuralRendering/OpenRR/releases/tag/v0.2.4) 后，启动器会校验压缩包和文件的 SHA-256，再安装到 `bin/openrr/`。发布包不带模型 DLL 和生成的权重，请勿分发 `bin/cache/openrr/`。
+3. 游戏中按 **F9** 查看。FSR 提供渲染比例，并在预热、输入缺失或重建不可用时接管画面。当 D3D12 运行库和所需的几何缓冲区就绪后，OpenRR 一次完成重建和超分，成功录制的帧会显示 **OpenRR**。F10 的 NVIDIA DLSS 光线重建选项与它独立。排查时在引擎日志中搜索 `OpenRR:`，也可查看 `bin/openrr/opennr_rr.log`。
+4. **F2** 可在 OpenRR 初始化后热切换。游戏中按一次暂停光线重建并使用 FSR，再按一次恢复。切换在下一次超分时生效，同时重置历史帧。运行库和资源仍保留在内存中，切换仅对本次运行有效，不改写启动器设置。未初始化 OpenRR 时，F2 保留给原有操作。
+5. **F9** 左侧详细面板顶部显示 **Larp-Aurora** 和版本号，顶部居中模式仍为单行。超分一栏显示实际使用的引擎，预热和暂停时显示 FSR。
+
+这项接入尚未在 RX 9070 XT 上完成游戏实测，画质、稳定性和性能有待验证。取消勾选并重启即可恢复原来的渲染路径。
 
 ## V0.4 更新
 

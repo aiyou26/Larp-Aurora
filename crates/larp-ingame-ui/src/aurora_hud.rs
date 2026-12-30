@@ -2,6 +2,8 @@
 use super::*;
 
 pub(crate) const MARGIN: f32 = 18.0;
+const HEADER: f32 = 34.0;
+pub(super) const RELEASE_TAG: &str = concat!("V", env!("CARGO_PKG_VERSION_MAJOR"), ".", env!("CARGO_PKG_VERSION_MINOR"));
 const MUTED: Rgba = Rgba::hex(0xB4C8DB);
 const RULE: Rgba = Rgba::hex(0x40556B).with_alpha(126);
 const LARGE: TypeToken = TypeToken {
@@ -154,7 +156,7 @@ fn bounds(p: &mut Painter, v: &View) -> (Rect, Option<Strip>) {
         let w = specs.map_or(304.0, |s| {
             (p.measure(s, ty::OVERLINE, false) + 32.0).clamp(304.0, 510.0)
         });
-        let h = 216.0 + if mem { 30.0 } else { 0.0 } + if specs.is_some() { 24.0 } else { 0.0 };
+        let h = HEADER + 216.0 + if mem { 30.0 } else { 0.0 } + if specs.is_some() { 24.0 } else { 0.0 };
         (Rect::new(MARGIN, MARGIN, w.min(max), h), None)
     }
 }
@@ -227,7 +229,15 @@ pub(super) fn paint(p: &mut Painter, v: &View) {
             );
         }
     } else {
-        let (x, y, right) = (r.x + 16.0, r.y, r.right() - 16.0);
+        let (x, y, right) = (r.x + 16.0, r.y + HEADER, r.right() - 16.0);
+        let badge_width = p.measure(RELEASE_TAG, ty::OVERLINE, false) + 18.0;
+        let badge = Rect::new(right - badge_width, r.y + 8.0, badge_width, 20.0);
+        p.rect(badge, AURORA[0].with_alpha(30), 10.0);
+        p.text_center(RELEASE_TAG, badge.x + badge.w * 0.5, r.y + 22.5, ty::OVERLINE, AURORA[0]);
+        if x + p.measure("Larp-Aurora", ty::LABEL, false) + 8.0 <= badge.x {
+            p.text("Larp-Aurora", x, r.y + 24.0, ty::LABEL, vd::TEXT_PRIMARY, false);
+        }
+        p.rect(Rect::new(x, y, right - x, 1.0), RULE, 0.0);
         let (fps, ms, low) = numbers(v);
         let zh=p.is_localized();
         let pair=base_and_output_fps(&v.stats,&v.status);

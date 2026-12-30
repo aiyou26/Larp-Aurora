@@ -154,6 +154,9 @@
      </StackPanel>
      <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" VerticalAlignment="Top" Height="44">
       <TextBlock Name="PluginNote" FontSize="12" Margin="0,0,16,0" Foreground="#E6BD89" VerticalAlignment="Center"/>
+      <CheckBox Name="OpenRR" Margin="0,0,20,0" Foreground="#8EE8D4" VerticalAlignment="Center" VerticalContentAlignment="Center" ToolTipService.ShowOnDisabled="True" ToolTip="选择 FSR 后可用。适用于 RX 9000，需提供兼容的 nvngx_dlssd.dll。">
+       <TextBlock Margin="4,0,0,0" FontSize="13">OpenRR 光线重建</TextBlock>
+      </CheckBox>
       <CheckBox Name="RedOtter" Foreground="#8EE8D4" VerticalAlignment="Center" VerticalContentAlignment="Center" ToolTip="仅适配已为 bin\larp.exe 安装的外部插件。详情见 README。">
        <TextBlock Margin="4,0,0,0" FontSize="13">RedOtter 兼容</TextBlock>
       </CheckBox>

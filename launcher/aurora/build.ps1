@@ -31,6 +31,7 @@ $release = 'V' + $version.ToString(2)
 "@ | Set-Content -LiteralPath "$assets\Version.cs" -Encoding UTF8
 $flags+="/resource:$assets\profiles.txt,profiles.txt"
 $flags+="/resource:$PSScriptRoot\optional.txt,optional.txt"
+$flags+="/resource:$PSScriptRoot\openrr.txt,openrr.txt"
 $src=@("$assets\Version.cs","$PSScriptRoot\Graphics.cs","$PSScriptRoot\Options.cs","$PSScriptRoot\Preferences.cs","$PSScriptRoot\I18n.cs","$PSScriptRoot\Session.cs","$PSScriptRoot\Aurora.cs","$PSScriptRoot\Runtime.cs","$PSScriptRoot\Setup.cs")
 if($Test){
     $flags+='/target:exe','/main:Test',"/out:$dest\Check.exe","$PSScriptRoot\Test.cs"

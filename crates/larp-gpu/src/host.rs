@@ -17105,6 +17105,7 @@ fn validate_live_dsv_desc(
 
 impl Drop for HostList {
     fn drop(&mut self) {
+        crate::dlss::openrr::release_list(self.list.as_raw());
         if bind_pool_on() {
             // Title submissions own their detached lists through completion:
             // the synchronous queue waits, and late flights reach recycle via
@@ -17118,6 +17119,11 @@ impl Drop for HostList {
 }
 
 impl HostList {
+    pub(crate) fn openrr_allocator(&self) -> Option<*mut std::ffi::c_void> {
+        self.leases.lock().unwrap_or_else(|e| e.into_inner())[LEASE_LIST]
+            .as_ref().map(crate::allocators::Lease::openrr_allocator)
+    }
+
     /// Acquires the single outer recording guard for a COM entry/batch so all
     /// inner `HostList` / `barriers` mutations run with zero inner atomics.
     #[inline(always)]

@@ -1169,6 +1169,7 @@ impl Ingame {
         let upscaler = match crate::dlss::effective_upscaler() {
             crate::dlss::DLSS => "DLSS",
             crate::dlss::DLSS_RR => "DLSS RR",
+            crate::dlss::FSR if crate::dlss::openrr_active() => "OpenRR",
             crate::dlss::FSR => crate::fsr::hud_provider(),
             crate::dlss::DITTO => "DittoSR",
             crate::dlss::XESS => "XeSS",

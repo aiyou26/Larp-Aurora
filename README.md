@@ -1,10 +1,20 @@
-# Larp-Aurora V0.4
+# Larp-Aurora V0.6
 
 **Windows x64 · Direct3D 12 · by Aiyou**　[简体中文](README_CN.md)
 
 Larp-Aurora runs supported Xbox Series GDK titles on Windows. It translates shaders, manages graphics resources and provides a portable launcher with in-game settings. Based on [LarpMoreBetter-0.8.1](https://github.com/larp-more-better/larp-more-better/tree/82a3657af3d76bd4daaa305663344a59ff32d8b5).
 
 ## No proprietary title files or copyrighted game assets are included. You must supply your own legally owned Xbox Series (GDK) title directory.
+
+## OpenRR · experimental D3D12 ray reconstruction
+
+1. For a Radeon RX 9000 series GPU, start with Adrenalin 26.11.2 or later. In launcher settings, select FSR and Quality, then tick **OpenRR Ray Reconstruction**. Leave frame generation off for the first check. The option is off by default. Save and restart to apply it.
+2. Use a compatible `nvngx_dlssd.dll` you have permission to use (310.7.128, 310.9.0, 310.9.1 or 310.9.16). The launcher checks `bin/openrr/` and `bin/dlss/` and offers local import if needed. Approve the [OpenRR 0.2.4 runtime](https://github.com/OpenNeuralRendering/OpenRR/releases/tag/v0.2.4) download. The launcher checks SHA-256 before installing under `bin/openrr/`. The model DLL and generated weights are excluded from Aurora packages. Keep `bin/cache/openrr/` private.
+3. Check **F9** in gameplay. FSR sets the render scale and covers warmup or missing inputs. Once the D3D12 runtime and G-buffer guides are ready, OpenRR performs reconstruction and upscaling in one pass. The HUD switches to **OpenRR** on successful recording. The NVIDIA DLSS RR control in F10 is independent. For diagnosis, search the engine log for `OpenRR:` and consult `bin/openrr/opennr_rr.log`.
+4. **F2** toggles between OpenRR and FSR during play after OpenRR has initialized. Press once to pause and again to resume. The switch takes effect at the next upscale and resets temporal history. The DLL and its resources stay loaded. This session-only shortcut leaves the saved launcher setting unchanged. F2 remains available to the game when OpenRR was not initialized.
+5. The detailed left **F9** panel shows **Larp-Aurora** and the build version. The centered strip stays on one line. The upscaler label shows the actual provider, including FSR while OpenRR warms up or is paused.
+
+This integration is experimental. No RX 9070 XT gameplay, stability, visual quality or performance results have been verified for this feature. To revert, clear the checkbox and restart.
 
 ## What’s new in V0.4
 

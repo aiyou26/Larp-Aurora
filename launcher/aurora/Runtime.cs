@@ -39,7 +39,21 @@ internal static class Runtime {
                 if(!part.Valid(root))missing.Add(part);
             }
         }
+        if(optional!=null && optional.Contains("OpenNrRrRuntime.dll")){
+            foreach(var part in OpenRrParts())if(!part.Valid(root))missing.Add(part);
+        }
         return missing;
+    }
+    internal static IEnumerable<Part> OpenRrParts(){
+        using(var reader=new StreamReader(Assembly.GetExecutingAssembly().GetManifestResourceStream("openrr.txt"))){
+            var package=reader.ReadLine().Split('|');
+            string row;
+            while((row=reader.ReadLine())!=null){
+                var p=row.Split('|');
+                yield return new Part{Name="bin/openrr/"+p[0],Entry=p[0],Size=int.Parse(p[1]),Digest=p[2],
+                    Url=package[0],Packed=int.Parse(package[1]),PackageHash=package[2]};
+            }
+        }
     }
     static bool PublicHost(Uri url){
         if(url.Scheme!="https" || !url.IsDefaultPort || url.UserInfo!="")return false;
@@ -100,10 +114,13 @@ internal static class Runtime {
         throw new IOException(I18n.T("连接失败。"));
     }
     internal static void Extract(string root,Part part,byte[] package,CancellationToken stop){
+        ExtractChecked(root,part,package,stop,false);
+    }
+    static void ExtractChecked(string root,Part part,byte[] package,CancellationToken stop,bool verified){
         string path=part.At(root);
-        string temp=path+"."+Guid.NewGuid().ToString("N")+".tmp";
+        string temp=Path.Combine(Path.GetDirectoryName(path),Path.GetRandomFileName());
         using(var source=new MemoryStream(package,false)){
-            if(package.Length!=part.Packed || Hash(source)!=part.PackageHash)
+            if(package.Length!=part.Packed || (!verified && Hash(source)!=part.PackageHash))
                 throw new InvalidDataException(part.Name+I18n.T(" 下载文件校验失败。"));
             source.Position=0;
             Directory.CreateDirectory(Path.GetDirectoryName(path));
@@ -127,6 +144,15 @@ internal static class Runtime {
             }finally{if(File.Exists(temp))File.Delete(temp);}
         }
     }
+    internal static void InstallPackage(string root,IEnumerable<Part> group,byte[] bytes,CancellationToken stop){
+        string digest;
+        using(var input=new MemoryStream(bytes,false))digest=Hash(input);
+        foreach(var part in group){
+            stop.ThrowIfCancellationRequested();
+            if(part.PackageHash!=digest)throw new InvalidDataException(part.Name+I18n.T(" 下载文件校验失败。"));
+            ExtractChecked(root,part,bytes,stop,true);
+        }
+    }
     public static long Total(IEnumerable<Part> list){
         return list.GroupBy(p=>p.Url).Sum(group=>(long)group.First().Packed);
     }
@@ -147,7 +173,7 @@ internal static class Runtime {
                         sent=n;report(label,sum);
                     }
                 },stop);
-                foreach(var part in group)Extract(root,part,bytes,stop);
+                InstallPackage(root,group,bytes,stop);
             });
         }catch(AggregateException e){throw new IOException(e.Flatten().InnerExceptions.First().Message,e);}
     }

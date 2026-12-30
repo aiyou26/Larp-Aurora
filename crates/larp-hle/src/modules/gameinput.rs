@@ -688,6 +688,12 @@ fn bug_bundle_key(mut keys: Vec<KeyState>) -> Vec<KeyState> {
 /// press shows the next size or hides the panel.
 /// The title is not given the key.
 fn perf_key(mut keys: Vec<KeyState>) -> Vec<KeyState> {
+    const F2: u8 = 0x71;
+    let f2 = keys.iter().any(|k| k.virtual_key == F2);
+    let plain = f2 && !keys.iter().any(|k| matches!(k.virtual_key, 0x10..=0x12 | 0x5B | 0x5C | 0xA0..=0xA5));
+    if larp_gpu::dlss::openrr_hotkey(f2, plain && mouse::game_window_focused()) {
+        keys.retain(|k| k.virtual_key != F2);
+    }
     const F9: u8 = 0x78;
     let held = keys.iter().any(|k| k.virtual_key == F9);
     larp_gpu::overlay::perf::key(held, held && overlay::shift_held(&keys));

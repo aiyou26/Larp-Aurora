@@ -116,6 +116,7 @@ struct State {
 
 impl Drop for Pooled {
     fn drop(&mut self) {
+        crate::dlss::openrr::allocator(&self.allocator, true);
         COUNTS[ALIVE].fetch_sub(1, Relaxed);
     }
 }
@@ -129,6 +130,11 @@ pub(crate) struct Lease {
 }
 
 impl Lease {
+    pub(crate) fn openrr_allocator(&self) -> *mut std::ffi::c_void {
+        use windows::core::Interface;
+        self.pooled.allocator.as_raw()
+    }
+
     /// The list was closed: the allocator may take another list.
     pub(crate) fn closed(&self) {
         if self.recording.swap(false, Relaxed) {
@@ -252,6 +258,7 @@ fn free(pooled: Arc<Pooled>) {
     if let Err(e) = unsafe { pooled.allocator.Reset() } {
         crate::host::fail(format_args!("a command allocator did not reset ({e})"));
     }
+    crate::dlss::openrr::allocator(&pooled.allocator, false);
     COUNTS[RESET].fetch_add(1, Relaxed);
     {
         let mut s = lock(&pooled);

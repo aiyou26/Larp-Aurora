@@ -109,6 +109,25 @@ internal static class Test {
             foreach(string name in new[]{"loader","upscaler"})
                 File.WriteAllText(Path.Combine(root,@"bin\fsr\amd_fidelityfx_"+name+"_dx12.dll"),"test only");
             var plan=again.Prepare();
+            Expect(!again.OpenRR && plan.EnvironmentVariables["LARP_AURORA_OPENRR"]=="0","OpenRR opt-in");
+            var rrParts=Runtime.OpenRrParts().ToList();
+            Expect(rrParts.Count==435 && rrParts.All(p=>p.Name.StartsWith("bin/openrr/") && !p.Name.Contains("..") && !p.Name.Contains("nvngx_dlssd")) &&
+                Runtime.Total(rrParts)==11875365,"OpenRR package, no proprietary model");
+            string rrZip=Environment.GetEnvironmentVariable("AURORA_TEST_OPENRR_ZIP");
+            if(!String.IsNullOrEmpty(rrZip)){
+                string rrRoot=Path.Combine(root,"openrr-test");
+                var rrFiles=File.ReadAllBytes(rrZip);
+                Runtime.InstallPackage(rrRoot,rrParts,rrFiles,System.Threading.CancellationToken.None);
+                Expect(rrParts.All(p=>p.Valid(rrRoot)),"OpenRR verified offline install");
+                rrFiles[0]^=1;
+                bool refusedRr=false;
+                try{Runtime.InstallPackage(rrRoot,rrParts,rrFiles,System.Threading.CancellationToken.None);}catch(InvalidDataException){refusedRr=true;}
+                Expect(refusedRr,"OpenRR corrupt archive rejected");
+            }
+            again.OpenRR=true;again.Save();
+            var rrSaved=new Session(root);rrSaved.Restore();
+            Expect(rrSaved.OpenRR && again.Prepare().EnvironmentVariables["LARP_AURORA_OPENRR"]=="1","OpenRR persistence and launch");
+            again.OpenRR=false;again.Save();
             Expect(!again.Diagnostics && !again.RedOtter && plan.WorkingDirectory==again.Root,"V0.2 defaults");
             // Use empty placeholder files in a separate fixture. Never start a process there.
             var addon=new Session(Path.Combine(root,"addon"));

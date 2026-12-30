@@ -27,7 +27,7 @@ internal sealed partial class Aurora {
                 VerticalScrollBarVisibility=ScrollBarVisibility.Auto,IsReadOnly=true,
                 Background=ColorOf("#112030"),Foreground=ColorOf("#E0EFF8"),FontSize=14,
                 Text=String.Join("\n\n",parts.GroupBy(p=>p.Url).Select(g=>
-                    String.Join("  ·  ",g.Select(p=>System.IO.Path.GetFileName(p.Name)))+
+                    (g.First().Name.Contains("/openrr/")?"OpenRR 0.2.4":String.Join("  ·  ",g.Select(p=>System.IO.Path.GetFileName(p.Name))))+
                     "\n"+g.Key+"\nSHA-256  "+g.First().PackageHash)) };
             new Window {Title=I18n.T("Larp-Aurora   /   官方组件来源"),Owner=Window,Background=ColorOf("#0B121C"),
                 Width=Math.Min(665,Window.Width),Height=Math.Min(430,Window.Height),
@@ -55,7 +55,12 @@ internal sealed partial class Aurora {
     static string Size(long bytes){return (bytes/1048576.0).ToString("0.0")+" MiB";}
     internal void ShowSetup(){
         if(download!=null)return;
-        try{parts=Runtime.Missing(session.Root,GraphicsOptions.Needed(new Preferences(session.Config)));}
+        try{
+            var prefs=new Preferences(session.Config);
+            var needed=GraphicsOptions.Needed(prefs);
+            if(session.OpenRR && prefs.Get("graphics","upscaler","fsr")=="fsr")needed.Add("OpenNrRrRuntime.dll");
+            parts=Runtime.Missing(session.Root,needed);
+        }
         catch(Exception e){needsSetup=true;Error(e);OfferSetup();return;}
         needsSetup=parts.Count>0;
         if(!needsSetup){DismissSetup();return;}
@@ -68,7 +73,7 @@ internal sealed partial class Aurora {
         UI<Grid>("Setup").Visibility=Visibility.Visible;
         Text("SetupTitle").Text=I18n.T("准备运行组件");
         Text("SetupInfo").Text=String.Format(I18n.T("需安装或修复 {0} 个文件，预计下载 {1}。确认后会替换校验不符的文件。"),parts.Count,Size(Runtime.Total(parts)));
-        var groups=parts.Select(p=>p.Name.Contains("/xess/")?"Intel XeSS":p.Name.Contains("/dlss/")?"NVIDIA DLSS":p.Name.Contains("/fsr/")?"AMD FSR":p.Name.Contains("D3D12")?"DirectX 12":p.Name.Contains("SDL3")?I18n.T("SDL3 手柄支持"):"Visual C++").Distinct();
+        var groups=parts.Select(p=>p.Name.Contains("/openrr/")?"OpenRR 0.2.4":p.Name.Contains("/xess/")?"Intel XeSS":p.Name.Contains("/dlss/")?"NVIDIA DLSS":p.Name.Contains("/fsr/")?"AMD FSR":p.Name.Contains("D3D12")?"DirectX 12":p.Name.Contains("SDL3")?I18n.T("SDL3 手柄支持"):"Visual C++").Distinct();
         Text("Part").Text=String.Join("   ·   ",groups);
         Text("Part").ToolTip=String.Join("\n",parts.Select(p=>p.Name));
         UI<Border>("PartBar").Width=0;

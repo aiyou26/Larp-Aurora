@@ -63,3 +63,7 @@ cargo build --locked --release --target x86_64-pc-windows-msvc -p larp-launcher
 ## Third-party notices
 
 See [`LICENSE`](LICENSE) for the `GPL-3.0-or-later` license text and [`packaging/frontier-launcher/THIRD-PARTY.txt`](packaging/frontier-launcher/THIRD-PARTY.txt) for unmodified redistributable runtime libraries, statically linked open-source libraries (`libdeflate` 1.27 under `MIT`, `libopus` 1.5.2 under `BSD-3-Clause`) and `RenoDX` (`MIT`, Carlos Lopez / `clshortfuse` and contributors).
+
+## OpenRR
+
+Optional D3D12 integration by Aiyou, 2026-12-29. ABI declarations follow [OpenRR 0.2.4](https://github.com/OpenNeuralRendering/OpenRR/tree/v0.2.4), Matheus Ferreira de Souza and contributors (GPL-3.0-or-later). The optional download retains its LICENSE, permission notices and THIRD_PARTY.md. No NVIDIA model DLL or generated weights are included.
