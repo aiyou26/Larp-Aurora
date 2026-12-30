@@ -1166,10 +1166,12 @@ impl Ingame {
             }
         };
         let (fg, fg_factor, fg_name) = generation_status(source);
-        let upscaler = match crate::dlss::effective_upscaler() {
+        let provider = crate::dlss::effective_upscaler();
+        let rr = crate::dlss::rr_health(provider);
+        let upscaler = match provider {
             crate::dlss::DLSS => "DLSS",
             crate::dlss::DLSS_RR => "DLSS RR",
-            crate::dlss::FSR if crate::dlss::openrr_active() => "OpenRR",
+            crate::dlss::FSR if rr == larp_ingame_ui::telemetry::RrHealth::OpenRr => "OpenRR",
             crate::dlss::FSR => crate::fsr::hud_provider(),
             crate::dlss::DITTO => "DittoSR",
             crate::dlss::XESS => "XeSS",
@@ -1207,6 +1209,7 @@ impl Ingame {
             fg_factor,
             fg_name,
             upscaler,
+            rr,
             base_low1_fps: title_low1(self.title_since),
             measured_fps: self.fps_pair(fg, fg_factor),
             rt: crate::bvh::hooked(),

@@ -52,8 +52,21 @@ impl HudCorner {
     }
 }
 
+/// Latest reconstruction result. Independent of the upscaler setting and RT availability.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Default)]
+pub enum RrHealth {
+    #[default]
+    Off,
+    Warming,
+    OpenRr,
+    Dlss,
+    Paused,
+    Fallback,
+}
+
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct PerfStatus {
+    pub rr: RrHealth,
     pub fg: FgHealth,
     pub fg_factor: u8,
     pub measured_fps: Option<(f32,f32)>,
@@ -74,6 +87,7 @@ pub struct PerfStatus {
 impl Default for PerfStatus {
     fn default() -> Self {
         Self {
+            rr: RrHealth::Off,
             fg: FgHealth::Off,
             fg_factor: 1,
             measured_fps: None,

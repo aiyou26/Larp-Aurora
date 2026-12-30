@@ -1,4 +1,4 @@
-# Larp-Aurora V0.6
+# Larp-Aurora V0.7
 
 **Windows x64 · Direct3D 12 · by Aiyou**　[简体中文](README_CN.md)
 
@@ -12,7 +12,7 @@ Larp-Aurora runs supported Xbox Series GDK titles on Windows. It translates shad
 2. Use a compatible `nvngx_dlssd.dll` you have permission to use (310.7.128, 310.9.0, 310.9.1 or 310.9.16). The launcher checks `bin/openrr/` and `bin/dlss/` and offers local import if needed. Approve the [OpenRR 0.2.4 runtime](https://github.com/OpenNeuralRendering/OpenRR/releases/tag/v0.2.4) download. The launcher checks SHA-256 before installing under `bin/openrr/`. The model DLL and generated weights are excluded from Aurora packages. Keep `bin/cache/openrr/` private.
 3. Check **F9** in gameplay. FSR sets the render scale and covers warmup or missing inputs. Once the D3D12 runtime and G-buffer guides are ready, OpenRR performs reconstruction and upscaling in one pass. The HUD switches to **OpenRR** on successful recording. The NVIDIA DLSS RR control in F10 is independent. For diagnosis, search the engine log for `OpenRR:` and consult `bin/openrr/opennr_rr.log`.
 4. **F2** toggles between OpenRR and FSR during play after OpenRR has initialized. Press once to pause and again to resume. The switch takes effect at the next upscale and resets temporal history. The DLL and its resources stay loaded. This session-only shortcut leaves the saved launcher setting unchanged. F2 remains available to the game when OpenRR was not initialized.
-5. The detailed left **F9** panel shows **Larp-Aurora** and the build version. The centered strip stays on one line. The upscaler label shows the actual provider, including FSR while OpenRR warms up or is paused.
+5. The left **F9** panel shows **Larp-Aurora**, the version and a separate **Ray reconstruction** row. It identifies **OpenRR** or **DLSS RR** when active and reports **Warming up**, **Paused**, **Fallback** or **Off** otherwise. Check the upscaler row to see when FSR takes over. The centered strip stays on one line.
 
 This integration is experimental. No RX 9070 XT gameplay, stability, visual quality or performance results have been verified for this feature. To revert, clear the checkbox and restart.
 
@@ -32,8 +32,8 @@ This integration is experimental. No RX 9070 XT gameplay, stability, visual qual
 
 ## Getting started
 
-1. Extract **Win64 Full** into a writable folder outside the source tree. Copy the whole folder when moving to another PC. Full includes the eight base runtime files. **Lite** prompts you to download them on first use. Neither includes games.
-2. Run `Larp-Aurora.exe` and select your own legally obtained game executable or `MicrosoftGame.config`. The launcher remembers the path in `data/launcher.xml`. When a selected feature needs optional components, review the prompt and confirm the download. XeSS and DLSS are optional in both packages.
+1. For a new installation, extract **Win64 Lite** to a writable folder outside the source tree. The launcher prompts you to download the eight base runtime files on first use. To upgrade an existing V0.6 open installation, close Aurora, back up your settings and extract **Update** over the installation folder. Keep the folder structure intact. For older versions, start with Lite.
+2. Run `Larp-Aurora.exe` and select your own legally obtained game executable or `MicrosoftGame.config`. The launcher remembers the path in `data/launcher.xml`. When a selected feature needs optional components, review the prompt and confirm the download. XeSS and DLSS are optional for both packages.
 3. Choose a hardware profile, resolution, upscaler, quality mode, frame generator and multiplier. **Series X/S** selects the emulated hardware. **PS5 Pro** is a graphics preset for textures, water and reflections. Available features depend on the GPU, driver and installed components.
 4. Start the game. Allow extra time for initial shader compilation. Runtime libraries stay in `bin/` and the launcher directs shader and pipeline caches to `bin/cache/`. Keep the cache local to the PC.
 

@@ -156,7 +156,7 @@ fn bounds(p: &mut Painter, v: &View) -> (Rect, Option<Strip>) {
         let w = specs.map_or(304.0, |s| {
             (p.measure(s, ty::OVERLINE, false) + 32.0).clamp(304.0, 510.0)
         });
-        let h = HEADER + 216.0 + if mem { 30.0 } else { 0.0 } + if specs.is_some() { 24.0 } else { 0.0 };
+        let h = HEADER + 242.0 + if mem { 30.0 } else { 0.0 } + if specs.is_some() { 24.0 } else { 0.0 };
         (Rect::new(MARGIN, MARGIN, w.min(max), h), None)
     }
 }
@@ -278,9 +278,25 @@ pub(super) fn paint(p: &mut Painter, v: &View) {
             FgHealth::Fallback=>Line::format(format_args!("{}  1×",s.fg_name)),
             _=>Line::format(format_args!("{}",if zh {p.localized("关闭")} else {"Off"})),
         };
+        use crate::telemetry::RrHealth;
+        let (provider, label, tint) = match s.rr {
+            RrHealth::Off => ("", if zh { "关闭" } else { "Off" }, MUTED),
+            RrHealth::Warming => ("", if zh { "预热中" } else { "Warming up" }, AURORA[1]),
+            RrHealth::OpenRr => ("OpenRR", if zh { "开启" } else { "On" }, AURORA[0]),
+            RrHealth::Dlss => ("DLSS RR", if zh { "开启" } else { "On" }, AURORA[0]),
+            RrHealth::Paused => ("", if zh { "已暂停" } else { "Paused" }, MUTED),
+            RrHealth::Fallback => ("", if zh { "已回退" } else { "Fallback" }, vd::ACCENT_CORAL),
+        };
+        let state = if zh { p.localized(label) } else { label };
+        let rr: Line<64> = if provider.is_empty() {
+            Line::format(format_args!("{state}"))
+        } else {
+            Line::format(format_args!("{provider} · {state}"))
+        };
         for (dy,title,info,tint) in [
             (167.0,if zh {"超分辨率"} else {"Upscaling"},sr,AURORA[0]),
             (193.0,if zh {"帧生成"} else {"Frame generation"},fg,AURORA[1]),
+            (219.0, if zh { p.localized("光线重建") } else { "Ray reconstruction" }, rr, tint),
         ] {
             p.text(title,x,y+dy,ty::CAPTION,MUTED,false);
             let available=right-x-p.measure(title,ty::CAPTION,false)-10.0;
@@ -288,7 +304,7 @@ pub(super) fn paint(p: &mut Painter, v: &View) {
             p.text_right(info.as_str(),right,y+dy,font,tint,false);
         }
         let (vram, ram) = memory(&v.status);
-        let mut row = y + 208.0;
+        let mut row = y + 234.0;
         if !vram.as_str().is_empty() || !ram.as_str().is_empty() {
             p.rect(Rect::new(x, row, right - x, 1.0), RULE, 0.0);
             if !vram.as_str().is_empty() {

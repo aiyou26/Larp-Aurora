@@ -7,7 +7,7 @@ use std::path::Path;
 use std::ptr::{null, null_mut};
 use std::sync::{
     Arc, Mutex, OnceLock,
-    atomic::{AtomicBool, Ordering::Relaxed},
+    atomic::{AtomicBool, AtomicU8, Ordering::Relaxed},
 };
 use windows::Win32::Graphics::Direct3D12::{ID3D12CommandAllocator, ID3D12Resource};
 use windows::core::Interface;
@@ -114,7 +114,25 @@ struct Api {
     release_alloc: Notify,
 }
 static API: OnceLock<Option<Api>> = OnceLock::new();
-static ACTIVE: AtomicBool = AtomicBool::new(false);
+const FALLBACK: u8 = 0;
+const BUILDING: u8 = 1;
+const RECORDED: u8 = 2;
+static LAST_FRAME: AtomicU8 = AtomicU8::new(FALLBACK);
+
+fn classify(last: u8, paused: bool, live: bool) -> larp_ingame_ui::telemetry::RrHealth {
+    use larp_ingame_ui::telemetry::RrHealth;
+    match (live, paused, last) {
+        (false, _, _) => RrHealth::Fallback,
+        (_, true, _) => RrHealth::Paused,
+        (_, _, BUILDING) => RrHealth::Warming,
+        (_, _, RECORDED) => RrHealth::OpenRr,
+        _ => RrHealth::Fallback,
+    }
+}
+
+pub(super) fn health() -> larp_ingame_ui::telemetry::RrHealth {
+    classify(LAST_FRAME.load(Relaxed), paused(), crate::gbuffer::watching())
+}
 
 // Session-only override. Keep the context, resources and allocator notifications
 // alive across a pause. The input thread never calls the foreign runtime.
@@ -156,7 +174,7 @@ pub(super) fn paused() -> bool {
 }
 
 pub fn active() -> bool {
-    ACTIVE.load(Relaxed) && !paused() && crate::gbuffer::watching()
+    health() == larp_ingame_ui::telemetry::RrHealth::OpenRr
 }
 pub(super) fn requested() -> bool {
     static WANTED: OnceLock<bool> = OnceLock::new();
@@ -247,6 +265,7 @@ pub(crate) fn release_list(list: Ptr) {
 #[derive(Default)]
 struct History {
     consecutive: bool,
+    warming: bool,
     disabled: bool,
     warned: bool,
     reported: bool,
@@ -280,13 +299,14 @@ pub(crate) fn create(max: [u32; 2], output: [u32; 2]) -> Option<Arc<Engine>> {
     if !requested() {
         return None;
     }
-    ACTIVE.store(false, Relaxed);
+    LAST_FRAME.store(BUILDING, Relaxed);
     match Engine::start(max, output) {
         Ok(engine) => {
             tracing::info!(?max, ?output, "OpenRR: building, using FSR until ready");
             Some(Arc::new(engine))
         }
         Err(reason) => {
+            LAST_FRAME.store(FALLBACK, Relaxed);
             tracing::warn!(reason, "OpenRR: using FSR");
             None
         }
@@ -368,17 +388,19 @@ impl Engine {
             .lock()
             .unwrap_or_else(|e| e.into_inner())
             .consecutive = false;
-        ACTIVE.store(false, Relaxed);
+        LAST_FRAME.store(FALLBACK, Relaxed);
     }
     pub(crate) fn record(self: &Arc<Self>, list: &HostList, i: Inputs<'_>) -> Option<bool> {
         let mut h = self.history.lock().unwrap_or_else(|e| e.into_inner());
         let Some(reset) = h.begin(paused(), i.reset) else {
-            ACTIVE.store(false, Relaxed);
+            LAST_FRAME.store(FALLBACK, Relaxed);
             return None;
         };
+        h.warming = false;
         let result = self.try_record(list, &i, reset, &mut h);
         h.consecutive = result.is_ok();
-        ACTIVE.store(h.consecutive, Relaxed);
+        let state = if h.consecutive { RECORDED } else if h.warming { BUILDING } else { FALLBACK };
+        LAST_FRAME.store(state, Relaxed);
         match result {
             Ok(()) => {
                 if !h.reported {
@@ -419,6 +441,7 @@ impl Engine {
             return Err("session disabled");
         }
         if info.state != READY {
+            h.warming = true;
             return Err("warming up");
         }
         if !fits(i.render, self.max, i.output, self.output) {
@@ -557,6 +580,16 @@ mod tests {
         h.disabled = true;
         assert_eq!(h.begin(true, false), None);
         assert_eq!(h.begin(false, false), None);
+    }
+
+    #[test]
+    fn openrr_hud_distinguishes_recorded_paused_warmup_and_fallback() {
+        use larp_ingame_ui::telemetry::RrHealth;
+        assert_eq!(classify(RECORDED, false, true), RrHealth::OpenRr);
+        assert_eq!(classify(RECORDED, true, true), RrHealth::Paused);
+        assert_eq!(classify(BUILDING, false, true), RrHealth::Warming);
+        assert_eq!(classify(FALLBACK, false, true), RrHealth::Fallback);
+        assert_eq!(classify(RECORDED, false, false), RrHealth::Fallback);
     }
 
     #[test]

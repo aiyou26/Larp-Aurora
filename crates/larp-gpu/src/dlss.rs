@@ -508,6 +508,18 @@ const RR_STOCK_AFTER_FALLBACKS: u32 = 4;
 const RR_RAW_AFTER_RECONSTRUCTIONS: u32 = 16;
 
 static RR_DENOISING: AtomicBool = AtomicBool::new(true);
+// The denoiser uses hysteresis. The HUD instead follows the latest successful DLSS evaluation.
+static LAST_DLSS_RR: AtomicBool = AtomicBool::new(false);
+
+pub(crate) fn rr_health(provider: u32) -> larp_ingame_ui::telemetry::RrHealth {
+    use larp_ingame_ui::telemetry::RrHealth;
+    match provider {
+        FSR if openrr::requested() => openrr::health(),
+        DLSS_RR if rr_active() && LAST_DLSS_RR.load(Relaxed) => RrHealth::Dlss,
+        DLSS_RR => RrHealth::Fallback,
+        _ => RrHealth::Off,
+    }
+}
 static RR_FALLBACK_TOTAL: AtomicU32 = AtomicU32::new(0);
 static RR_DENOISE_RUNS: Mutex<RrDenoiseRuns> = Mutex::new(RrDenoiseRuns::new());
 
@@ -564,6 +576,7 @@ fn note_rr_evaluated(reconstructed: bool) {
 }
 
 fn reset_rr_denoising() {
+    LAST_DLSS_RR.store(false, Relaxed);
     *RR_DENOISE_RUNS.lock().unwrap_or_else(|e| e.into_inner()) = RrDenoiseRuns::new();
     RR_DENOISING.store(true, Relaxed);
 }
@@ -4054,6 +4067,9 @@ fn dispatch_recorded(ctx: &Context, desc: *const u8, title_list: This) -> u32 {
         }
         let raw_result = if raw_eval.raw { reconstructed.map(|rr| rr && raw_hit_recorded) } else { reconstructed };
         let counts_as_fallback = raw_exit.report(raw_result);
+        if active_rr {
+            LAST_DLSS_RR.store(matches!(evaluated, Some((true, _))), Relaxed);
+        }
         if let Some((rr, reset)) = evaluated {
             if active_rr && (rr || counts_as_fallback) {
                 note_rr_evaluated(rr);

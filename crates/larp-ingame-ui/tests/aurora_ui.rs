@@ -144,7 +144,8 @@ fn verify_hud(traditional: bool) {
     );
     let mut host = showcase::RecordingHost::default();
     let mut status = showcase::perf_status();
-    status.upscaler = "FSR 4";
+    status.upscaler = "OpenRR";
+    status.rr = larp_ingame_ui::telemetry::RrHealth::OpenRr;
     status.fg_name = "XeSS";
     status.fg_factor=2;
     status.measured_fps=Some((41.2,82.3));
